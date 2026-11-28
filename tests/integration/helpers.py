@@ -223,7 +223,7 @@ def read_summary_card(page: Page) -> dict[str, str]:
     out: dict[str, str] = {}
     for label in ("Total Hops", "Total LY", "Fuel", "Total Wait", "Risk"):
         cell = page.get_by_text(label, exact=True).locator("..")
-        out[label] = cell.locator(".text-\\[18px\\]").first.inner_text().strip()
+        out[label] = cell.locator(".stat-value").first.inner_text().strip()
     # Merged Quietest cell: each line is identified by a data-testid. The
     # cell has two children — a leading text node (the HH–HH window or "—")
     # and a <span> with the "jumps"/"kills" caption. Read just the text node

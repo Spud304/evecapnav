@@ -14,10 +14,7 @@ function isValid(hourly: number[] | undefined): hourly is number[] {
 export default function Sparkline({ hourly, annotated = true, compact = false }: Props) {
   if (!isValid(hourly) || hourly.every((v) => v === 0)) {
     return (
-      <span
-        className="text-[var(--color-muted)] text-[10.5px]"
-        data-testid="sparkline-empty"
-      >
+      <span className="text-tiny text-muted" data-testid="sparkline-empty">
         no data
       </span>
     );
@@ -33,10 +30,7 @@ export default function Sparkline({ hourly, annotated = true, compact = false }:
 
   return (
     <div className="flex flex-col items-end gap-1" data-testid="sparkline">
-      <div
-        className="spark"
-        style={{ height: barHeightPx + 4 }}
-      >
+      <div className="spark" style={{ height: barHeightPx + 4 }}>
         {hourly.map((v, h) => {
           const classes = ['bar'];
           if (h === peakIdx) classes.push('peak');
@@ -56,10 +50,10 @@ export default function Sparkline({ hourly, annotated = true, compact = false }:
         })}
       </div>
       {annotated && !compact && (
-        <div className="spark-ann">
-          <span className="peak">Peak {Math.round(max)} @ {String(peakIdx).padStart(2, '0')}h</span>
-          <span className="quiet">Quiet {Math.round(min)} @ {String(quietIdx).padStart(2, '0')}h</span>
-          <span className="now">Now {Math.round(hourly[nowHour])}/hr</span>
+        <div className="mono flex gap-2 whitespace-nowrap text-tiny text-muted">
+          <span className="text-bad">Peak {Math.round(max)} @ {String(peakIdx).padStart(2, '0')}h</span>
+          <span className="text-ok">Quiet {Math.round(min)} @ {String(quietIdx).padStart(2, '0')}h</span>
+          <span className="text-warn">Now {Math.round(hourly[nowHour])}/hr</span>
         </div>
       )}
     </div>

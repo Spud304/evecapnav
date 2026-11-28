@@ -55,10 +55,11 @@ export function parseFatigueInput(raw: string): number {
   return NaN;
 }
 
+/** Sec-status colour as a theme token, EVE convention: green-ish hi, amber low, red null. */
 export function secColor(sec: number): string {
-  if (sec >= 0.45) return '#2d7a4a';
-  if (sec > 0) return '#b07a14';
-  return '#b1382f';
+  if (sec >= 0.45) return 'var(--ok)';
+  if (sec > 0) return 'var(--warn)';
+  return 'var(--bad)';
 }
 
 /** Map true sec value to its space class.
@@ -76,4 +77,11 @@ export function secBand(sec: number): 'HS' | 'LS' | 'NS' {
   if (sec >= 0.5) return 'HS';
   if (sec >= 0) return 'LS';
   return 'NS';
+}
+
+/** Badge tone for a sec band, route-safety perspective: HS is a bug on a cap route. */
+export function secBandTone(band: 'HS' | 'LS' | 'NS'): 'ok' | 'warn' | 'bad' {
+  if (band === 'HS') return 'bad';
+  if (band === 'LS') return 'warn';
+  return 'ok';
 }

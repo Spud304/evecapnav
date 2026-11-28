@@ -61,7 +61,7 @@ def test_alternatives_sorted_by_distance(page: Page, base_url: str, reseed) -> N
     reseed("empty")
     _plan(page, base_url)
     expand_alternatives(page, 1)
-    cards = page.locator("div.bg-white.border.rounded.px-2\\.5.py-1\\.5")
+    cards = page.locator('[data-testid="route.alt"]')
     # Distance text is "X.XX LY"; extract first number.
     import re as _re
 

@@ -3,9 +3,10 @@ import { select } from 'd3-selection';
 import 'd3-transition'; // extends Selection.prototype with .transition()
 import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior } from 'd3-zoom';
 import { quadtree, type Quadtree } from 'd3-quadtree';
-import { getMapData } from '../api';
-import { getSovColor as sovColor } from '../utils/sovColors';
-import type { MapData, MapSystem, RouteStep } from '../types';
+import { getMapData } from '../../api';
+import { getSovColor as sovColor } from '../../utils/sovColors';
+import type { MapData, MapSystem, RouteStep } from '../../types';
+import { Mono, Panel } from '../../components/ui';
 
 interface Props {
   route?: RouteStep[];
@@ -413,7 +414,6 @@ export default function MapView({ route, focusSystemId }: Props) {
       .transition()
       .duration(450)
       .call(zb.transform as never, t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSystemId]);
 
   function onMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
@@ -439,67 +439,59 @@ export default function MapView({ route, focusSystemId }: Props) {
   }
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>Star map</h2>
-        <span className="help">
-          {data
-            ? `${data.systems.length} systems · scroll to zoom · drag to pan`
-            : 'Loading...'}
-        </span>
-      </div>
-      <div className="card-body">
+    <Panel
+      title="Star map"
+      actions={
+        <Mono className="text-label font-normal normal-case tracking-normal text-muted">
+          {data ? `${data.systems.length} systems · scroll to zoom · drag to pan` : 'loading…'}
+        </Mono>
+      }
+      testId="map.panel"
+    >
+      <>
         {error && (
-          <div className="px-4 py-2 rounded-lg border border-[rgba(248,81,73,0.4)] bg-[rgba(248,81,73,0.10)] text-[var(--color-bad)] text-[13px]">
+          <div className="mb-2 rounded border border-bad/40 bg-bad/15 px-3 py-1.5 text-bad" data-testid="map.error">
             {error}
           </div>
         )}
         <div style={{ position: 'relative' }}>
+          {/* The star map stays dark in both themes — a light galaxy map is unreadable
+              and every reference map (dotlan, in-game) is dark. */}
           <canvas
             ref={canvasRef}
             width={CANVAS_W}
             height={CANVAS_H}
             onMouseMove={onMouseMove}
             onMouseLeave={onMouseLeave}
+            className="rounded border border-line"
             style={{
               width: '100%',
               height: 'auto',
               display: 'block',
-              borderRadius: 6,
               cursor: hovered ? 'pointer' : 'grab',
             }}
           />
           {hovered && (
             <div
+              className="pointer-events-none absolute whitespace-nowrap rounded border border-line bg-panel px-2 py-1 text-ui shadow-lg"
               style={{
-                position: 'absolute',
                 left: Math.min(cursorPos.x + 12, CANVAS_W - 200),
                 top: cursorPos.y + 12,
-                background: 'rgba(20, 25, 40, 0.95)',
-                color: '#e5e8f0',
-                padding: '6px 10px',
-                borderRadius: 4,
-                fontSize: 12,
-                lineHeight: 1.4,
-                pointerEvents: 'none',
-                whiteSpace: 'nowrap',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
               }}
+              data-testid="map.tooltip"
             >
-              <div style={{ fontWeight: 600 }}>{hovered.name}</div>
+              <div className="font-semibold">{hovered.name}</div>
               <div>
                 Sec:{' '}
-                <span style={{ color: secColor(hovered.sec) }}>
+                <span className="mono" style={{ color: secColor(hovered.sec) }}>
                   {hovered.sec.toFixed(2)}
                 </span>
               </div>
-              {hovered.sov && (
-                <div style={{ opacity: 0.85 }}>{hovered.sov}</div>
-              )}
+              {hovered.sov && <div className="text-muted">{hovered.sov}</div>}
             </div>
           )}
         </div>
-      </div>
-    </section>
+      </>
+    </Panel>
   );
 }
