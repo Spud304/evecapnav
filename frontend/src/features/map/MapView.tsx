@@ -17,6 +17,15 @@ interface Props {
 const CANVAS_W = 1040;
 const CANVAS_H = 700;
 const PADDING = 24;
+// Backing-store pixels per logical canvas unit; raised when the canvas is
+// displayed larger than CANVAS_W so a wide or hi-DPI screen isn't upscaled.
+const MAX_PIXEL_SCALE = 4;
+
+/** Logical canvas units per CSS pixel at the canvas's current displayed size. */
+function cssRatio(canvas: HTMLCanvasElement): number {
+  const w = canvas.getBoundingClientRect().width;
+  return w > 0 ? CANVAS_W / w : 1;
+}
 
 function secColor(sec: number): string {
   if (sec >= 0.45) return '#4f8df0';
@@ -111,7 +120,11 @@ export default function MapView({ route, focusSystemId }: Props) {
   const [data, setData] = useState<MapData | null>(null);
   const [error, setError] = useState('');
   const [hovered, setHovered] = useState<MapSystem | null>(null);
-  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
+  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0, w: CANVAS_W });
+  const pixelScaleRef = useRef(1);
+  // The resize observer outlives any one render, so it calls through this ref
+  // to reach the render() that sees the loaded map data.
+  const renderRef = useRef<() => void>(() => {});
 
   // Refs that don't trigger re-render — render() reads them on each frame.
   const transformRef = useRef({ k: 1, x: 0, y: 0 });
@@ -178,8 +191,10 @@ export default function MapView({ route, focusSystemId }: Props) {
     const zoomBehavior = zoom<HTMLCanvasElement, unknown>()
       .scaleExtent([0.5, 60])
       .on('zoom', (event: D3ZoomEvent<HTMLCanvasElement, unknown>) => {
+        // d3-zoom works in CSS pixels; the drawing uses CANVAS_W logical units.
         const t = event.transform;
-        transformRef.current = { k: t.k, x: t.x, y: t.y };
+        const r = cssRatio(canvas as HTMLCanvasElement);
+        transformRef.current = { k: t.k, x: t.x * r, y: t.y * r };
         render();
       });
     zoomBehaviorRef.current = zoomBehavior;
@@ -194,6 +209,25 @@ export default function MapView({ route, focusSystemId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
+  // Match the backing store to the displayed size.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const fit = () => {
+      const shown = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
+      const next = Math.min(MAX_PIXEL_SCALE, Math.max(1, Math.ceil((shown / CANVAS_W) * 2) / 2));
+      if (next === pixelScaleRef.current && canvas.width === CANVAS_W * next) return;
+      pixelScaleRef.current = next;
+      canvas.width = CANVAS_W * next;
+      canvas.height = CANVAS_H * next;
+      renderRef.current();
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
+
   function render() {
     const canvas = canvasRef.current;
     const proj = projectionRef.current;
@@ -205,6 +239,8 @@ export default function MapView({ route, focusSystemId }: Props) {
     const currentRoute = routeRef.current;
     const currentHovered = hoveredRef.current;
 
+    const s = pixelScaleRef.current;
+    ctx.setTransform(s, 0, 0, s, 0, 0);
     ctx.fillStyle = '#0b0d12';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
@@ -344,6 +380,10 @@ export default function MapView({ route, focusSystemId }: Props) {
     ctx.restore();
   }
 
+  useEffect(() => {
+    renderRef.current = render;
+  });
+
   // Render whenever hovered changes (route already triggers via the
   // auto-zoom effect below, which re-applies a transform).
   useEffect(() => {
@@ -385,7 +425,8 @@ export default function MapView({ route, focusSystemId }: Props) {
       return;
     }
     const { k, tx, ty } = fitTransform(minX, maxX, minY, maxY, 80, 20);
-    const t = zoomIdentity.translate(tx, ty).scale(k);
+    const r = cssRatio(canvas);
+    const t = zoomIdentity.translate(tx / r, ty / r).scale(k);
     select(canvas as HTMLCanvasElement)
       .transition()
       .duration(600)
@@ -407,8 +448,9 @@ export default function MapView({ route, focusSystemId }: Props) {
     const py = sys.y * proj.scale + proj.offsetY;
     // Center on the system at a zoom level that shows ~the surrounding region.
     const k = Math.max(transformRef.current.k, 6);
+    const r = cssRatio(canvas);
     const t = zoomIdentity
-      .translate(CANVAS_W / 2 - px * k, CANVAS_H / 2 - py * k)
+      .translate((CANVAS_W / 2 - px * k) / r, (CANVAS_H / 2 - py * k) / r)
       .scale(k);
     select(canvas as HTMLCanvasElement)
       .transition()
@@ -431,7 +473,7 @@ export default function MapView({ route, focusSystemId }: Props) {
     const radius = 8 / t.k;
     const hit = tree.find(qx, qy, radius);
     setHovered(hit ?? null);
-    setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    setCursorPos({ x: e.clientX - rect.left, y: e.clientY - rect.top, w: rect.width });
   }
 
   function onMouseLeave() {
@@ -454,18 +496,24 @@ export default function MapView({ route, focusSystemId }: Props) {
             {error}
           </div>
         )}
-        <div style={{ position: 'relative' }}>
+        <div
+          style={{
+            position: 'relative',
+            // Never taller than the viewport: cap the width by what the height allows.
+            width: `min(100%, calc((100vh - 9rem) * ${CANVAS_W} / ${CANVAS_H}))`,
+            margin: '0 auto',
+          }}
+        >
           {/* The star map stays dark in both themes — a light galaxy map is unreadable
               and every reference map (dotlan, in-game) is dark. */}
           <canvas
             ref={canvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
             onMouseMove={onMouseMove}
             onMouseLeave={onMouseLeave}
             className="rounded border border-line"
             style={{
               width: '100%',
+              aspectRatio: `${CANVAS_W} / ${CANVAS_H}`,
               height: 'auto',
               display: 'block',
               cursor: hovered ? 'pointer' : 'grab',
@@ -475,7 +523,7 @@ export default function MapView({ route, focusSystemId }: Props) {
             <div
               className="pointer-events-none absolute whitespace-nowrap rounded border border-line bg-panel px-2 py-1 text-ui shadow-lg"
               style={{
-                left: Math.min(cursorPos.x + 12, CANVAS_W - 200),
+                left: Math.min(cursorPos.x + 12, cursorPos.w - 200),
                 top: cursorPos.y + 12,
               }}
               data-testid="map.tooltip"

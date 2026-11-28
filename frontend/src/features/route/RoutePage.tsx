@@ -6,6 +6,7 @@ import MapView from '../map/MapView';
 import type { RouteResult } from '../../types';
 import { formatTime } from './format';
 import { swapHop } from '../../api';
+import clsx from 'clsx';
 import { Button, Panel, PageHeader } from '../../components/ui';
 import { notify } from '../../components/toast';
 import { usePageTitle } from '../../hooks/usePageTitle';
@@ -134,6 +135,7 @@ export default function RoutePage() {
   }
 
   const hasRoute = Boolean(result && result.steps.length > 0);
+  const hasResults = hasRoute || Boolean(progress) || Boolean(error);
   const risk = result?.risk_score ?? 0;
   const riskBand = risk >= 60 ? 'high' : risk >= 30 ? 'mid' : 'low';
   const riskColor = risk >= 60 ? 'var(--bad)' : risk >= 30 ? 'var(--warn)' : 'var(--ok)';
@@ -165,7 +167,16 @@ export default function RoutePage() {
           onSystemFocus={setFocusSystemId}
         />
 
-        <div className="flex min-w-0 flex-col gap-4">
+        {/* Past ~2000px the table stops gaining from extra width, so the map moves
+            beside it instead of stretching underneath. */}
+        <div
+          className={clsx(
+            'grid min-w-0 items-start gap-4',
+            hasResults && 'min-[2000px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]',
+          )}
+        >
+          {hasResults && (
+          <div className="flex min-w-0 flex-col gap-4">
           {progress && (
             <div className="flex items-center gap-2 rounded border border-line bg-panel px-3 py-1.5 text-accent" data-testid="route.progress">
               <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
@@ -258,10 +269,15 @@ export default function RoutePage() {
             </Panel>
           )}
 
-          <MapView
-            route={activeSteps.length > 0 ? activeSteps : undefined}
-            focusSystemId={focusSystemId}
-          />
+          </div>
+          )}
+
+          <div className="min-w-0 min-[2000px]:sticky min-[2000px]:top-0">
+            <MapView
+              route={activeSteps.length > 0 ? activeSteps : undefined}
+              focusSystemId={focusSystemId}
+            />
+          </div>
         </div>
       </div>
     </>
