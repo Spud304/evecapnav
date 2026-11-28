@@ -26,7 +26,7 @@ export function Panel({
   testId?: string
 }) {
   return (
-    <section className={clsx('rounded border border-line bg-panel', className)} data-testid={testId}>
+    <section className={clsx('rounded border border-line bg-panel shadow-[var(--panel-shadow)]', className)} data-testid={testId}>
       {title !== undefined ? (
         <header className="flex min-h-9 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line bg-[var(--panel-head)] px-3 py-1">
           <h2 className="text-ui font-semibold uppercase tracking-wide text-[var(--panel-head-fg)]">{title}</h2>

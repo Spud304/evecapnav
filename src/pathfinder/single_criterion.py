@@ -42,7 +42,7 @@ def _find_route_single_criterion(
     danger_data: dict[int, dict] | None = None,
     on_progress: Callable[[str], None] | None = None,
     mode: str = "safe",
-    avoid_alliances: set[str] | None = None,
+    system_penalty: dict[int, float] | None = None,
     exclude_systems: set[int] | None = None,
     base_system_cost: int = BASE_SYSTEM_COST,
     distance_exponent: float = DISTANCE_EXPONENT,
@@ -71,7 +71,7 @@ def _find_route_single_criterion(
 
     effective_range = base_range_ly * (1 + 0.20 * jdc_level)
     danger = danger_data or {}
-    avoid = avoid_alliances or set()
+    penalty = system_penalty or {}
     excluded = exclude_systems or set()
     dest = systems[dest_id]
 
@@ -240,9 +240,7 @@ def _find_route_single_criterion(
                 # Clamp to zero — negative costs break A* admissibility
                 extra_cost = max(0, danger_cost)
 
-            # Heavily penalize avoided alliance space
-            if avoid and neighbor.sov_alliance_name in avoid:
-                extra_cost += 100000
+            extra_cost += penalty.get(neighbor_id, 0.0)
 
             new_cost = cost_so_far + edge_cost + extra_cost
 

@@ -220,7 +220,7 @@ export default function RoutePage() {
                 sub="composite"
                 title={
                   result.risk_breakdown
-                    ? `${result.risk_breakdown.kills} kills · ${result.risk_breakdown.peak_jumps} peak jumps · ${result.risk_breakdown.dead_ends} dead-ends · ${result.risk_breakdown.hostile_systems} hostile`
+                    ? `${result.risk_breakdown.kills} kills · ${result.risk_breakdown.peak_jumps} peak jumps · ${result.risk_breakdown.dead_ends} dead-ends · ${result.risk_breakdown.hostile_systems} avoided`
                     : undefined
                 }
               >

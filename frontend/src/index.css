@@ -27,25 +27,28 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0f1216;
-  --panel: #171b21;
-  --panel-2: #1f242c;
-  --line: #2a3139;
-  --fg: #e7eaee;
-  --muted: #8f9aa8;
-  --accent: #6ea8fe;
-  --accent-fg: #0b1220;
-  --ok: #4fc38a;
-  --warn: #e8b647;
-  --bad: #ef6b6b;
-  --info: #62c4d9;
-  --panel-head: var(--panel);
-  --panel-head-fg: var(--muted);
+  /* Three clearly separated surface steps plus a visible grid line, so panels
+     read as raised sheets the way white-on-grey does in the light theme. */
+  --bg: #0a0c0f;
+  --panel: #161a20;
+  --panel-2: #232932;
+  --line: #3b4450;
+  --fg: #eef1f5;
+  --muted: #a4aebb;
+  --accent: #7ab2ff;
+  --accent-fg: #08101e;
+  --ok: #5fd39a;
+  --warn: #f2c14e;
+  --bad: #ff7b7b;
+  --info: #6fd3e8;
+  --panel-head: #1d222a;
+  --panel-head-fg: #b6bfcb;
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 2px 8px rgb(0 0 0 / 0.45);
   /* Domain: hour-of-day sparkline bars */
-  --spark-bar: #3a4452;
-  --spark-quiet: #2a4632;
-  --spark-peak: #5a2a2e;
-  --spark-now: #e8b647;
+  --spark-bar: #4d596a;
+  --spark-quiet: #2f7048;
+  --spark-peak: #96404a;
+  --spark-now: #f2c14e;
 }
 
 [data-theme="light"] {
@@ -65,6 +68,7 @@
   --info: #007b83;
   --panel-head: var(--panel);
   --panel-head-fg: var(--muted);
+  --panel-shadow: none;
   --spark-bar: #c3c9d1;
   --spark-quiet: #a9d6b8;
   --spark-peak: #efb9b4;

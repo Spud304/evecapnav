@@ -28,12 +28,6 @@ def _services() -> dict:
 @route_bp.route("/api/route", methods=["GET"])
 def plan_route():
     """SSE endpoint that streams progress + final route result."""
-    avoid_alliances_str = request.args.get("avoid_alliances", "")
-    avoid_alliances = (
-        {name.strip() for name in avoid_alliances_str.split(",") if name.strip()}
-        if avoid_alliances_str
-        else set()
-    )
     gate_mode = request.args.get("gate_mode", "off")
     if gate_mode not in ("off", "interregional", "all"):
         gate_mode = "off"
@@ -47,7 +41,7 @@ def plan_route():
         "initial_fatigue": request.args.get("initial_fatigue", 0.0, type=float),
         "jfc_level": request.args.get("jfc_level", 0, type=int),
         "mode": request.args.get("mode", "safe"),
-        "avoid_alliances": avoid_alliances,
+        "avoid": request.args.get("avoid", ""),
         "avoid_lowsec": avoid_lowsec,
         "base_system_cost": request.args.get(
             "base_system_cost", BASE_SYSTEM_COST, type=int
@@ -108,6 +102,7 @@ def swap_hop():
         "jfc_level": request.args.get("jfc_level", 0, type=int),
         "initial_fatigue": request.args.get("initial_fatigue", 0.0, type=float),
         "mode": request.args.get("mode", "safe"),
+        "avoid": request.args.get("avoid", ""),
         "avoid_lowsec": request.args.get("avoid_lowsec", "0").lower() in ("1", "true"),
         "base_system_cost": request.args.get(
             "base_system_cost", BASE_SYSTEM_COST, type=int
@@ -133,3 +128,9 @@ def swap_hop():
         body, status = result
         return jsonify(body), status
     return jsonify(result)
+
+
+@route_bp.route("/api/avoid/search", methods=["GET"])
+def search_avoid():
+    """Typeahead for the avoid list (regions, constellations, alliances, systems)."""
+    return jsonify(_services()["route_service"].search_avoid(request.args.get("q", "")))

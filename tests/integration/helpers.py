@@ -162,9 +162,10 @@ def set_initial_fatigue(page: Page, value: int | str) -> None:
     inp.fill(str(value))
 
 
-def set_avoid_alliances(page: Page, value: str) -> None:
-    inp = page.get_by_text("Avoid alliances", exact=True).locator("..").locator("input")
-    inp.fill(value)
+def add_avoid(page: Page, query: str, entry_key: str) -> None:
+    """Add an avoid entry via the typeahead. `entry_key` is `<kind>:<id>`."""
+    page.get_by_test_id("avoid.search").fill(query)
+    page.get_by_test_id(f"avoid.option.{entry_key}").click()
 
 
 def set_gate_mode(page: Page, mode: str) -> None:

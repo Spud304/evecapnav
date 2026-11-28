@@ -318,6 +318,7 @@ export default function RouteTable({
                                   <span style={{ color: secColor(alt.security) }}>{alt.security.toFixed(1)}</span>
                                 </Mono>
                                 {alt.sov_owner && <span className="ml-1.5 text-muted">[{alt.sov_owner}]</span>}
+                                {alt.avoided && <Badge tone="warn" className="ml-1.5">Avoided</Badge>}
                               </div>
                               <div className="mono flex gap-3 text-muted">
                                 <span>{alt.distance_ly} LY</span>

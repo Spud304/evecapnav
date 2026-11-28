@@ -1,7 +1,13 @@
-import type { SystemSearchResult, ShipClass, CapShip, RouteResult, MapData } from './types';
+import type { SystemSearchResult, ShipClass, CapShip, RouteResult, MapData, AvoidSearchResult } from './types';
 
 export async function searchSystems(query: string): Promise<SystemSearchResult[]> {
   const resp = await fetch(`/api/systems/search?q=${encodeURIComponent(query)}`);
+  return resp.json();
+}
+
+export async function searchAvoid(query: string): Promise<AvoidSearchResult[]> {
+  const resp = await fetch(`/api/avoid/search?q=${encodeURIComponent(query)}`);
+  if (!resp.ok) throw new Error(`avoid search returned ${resp.status}`);
   return resp.json();
 }
 
@@ -29,7 +35,7 @@ export function planRouteSSE(
     jfc_level: number;
     initial_fatigue: number;
     mode: 'safe' | 'direct' | 'pos';
-    avoid_alliances: string;
+    avoid: string;
     avoid_lowsec: boolean;
     base_system_cost: number;
     distance_exponent: number;
@@ -56,7 +62,7 @@ export function planRouteSSE(
     jfc_level: String(params.jfc_level),
     initial_fatigue: String(params.initial_fatigue),
     mode: params.mode,
-    avoid_alliances: params.avoid_alliances,
+    avoid: params.avoid,
     avoid_lowsec: params.avoid_lowsec ? '1' : '0',
     base_system_cost: String(params.base_system_cost),
     distance_exponent: String(params.distance_exponent),
@@ -103,6 +109,7 @@ export async function swapHop(params: {
   jfc_level: number;
   initial_fatigue: number;
   mode: string;
+  avoid: string;
   avoid_lowsec: boolean;
   base_system_cost: number;
   distance_exponent: number;
@@ -122,6 +129,7 @@ export async function swapHop(params: {
     jfc_level: String(params.jfc_level),
     initial_fatigue: String(params.initial_fatigue),
     mode: params.mode,
+    avoid: params.avoid,
     avoid_lowsec: params.avoid_lowsec ? '1' : '0',
     base_system_cost: String(params.base_system_cost),
     distance_exponent: String(params.distance_exponent),

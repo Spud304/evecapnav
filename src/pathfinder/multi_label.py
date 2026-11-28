@@ -116,7 +116,7 @@ def _extend_labels(
     jfc_level: int,
     mode: str,
     danger: dict[int, dict],
-    avoid: set[str],
+    system_penalty: dict[int, float],
     excluded: set[int],
     base_system_cost: int,
     distance_exponent: float,
@@ -202,8 +202,7 @@ def _extend_labels(
                 dead_end_penalty,
                 pos_moon_bonus,
             )
-            if avoid and neighbor.sov_alliance_name in avoid:
-                extra += 100_000
+            extra += system_penalty.get(neighbor_id, 0.0)
             dist_ly = compute_distance_ly(
                 cur_sys.x, cur_sys.y, cur_sys.z, neighbor.x, neighbor.y, neighbor.z
             )
@@ -252,8 +251,7 @@ def _extend_labels(
                 dead_end_penalty,
                 pos_moon_bonus,
             )
-            if avoid and neighbor.sov_alliance_name in avoid:
-                extra += 100_000
+            extra += system_penalty.get(neighbor_id, 0.0)
             # Post-jump fatigue/cooldown per the EVE formula (mirrors
             # compute_fatigue, but we need the *raw* post-jump values, before
             # any wait is applied — wait happens via pseudo-edge below).
@@ -434,7 +432,7 @@ def _find_route_multi_label(
     danger_data: dict[int, dict] | None = None,
     on_progress: Callable[[str], None] | None = None,
     mode: str = "safe",
-    avoid_alliances: set[str] | None = None,
+    system_penalty: dict[int, float] | None = None,
     exclude_systems: set[int] | None = None,
     base_system_cost: int = BASE_SYSTEM_COST,
     distance_exponent: float = DISTANCE_EXPONENT,
@@ -461,7 +459,7 @@ def _find_route_multi_label(
 
     effective_range = base_range_ly * (1 + 0.20 * jdc_level)
     danger = danger_data or {}
-    avoid = avoid_alliances or set()
+    penalty = system_penalty or {}
     excluded = exclude_systems or set()
     gates_enabled = gate_mode in ("interregional", "all") and gate_graph is not None
     gate_unit_cost = GATE_JUMP_REFERENCE_LY**distance_exponent
@@ -528,7 +526,7 @@ def _find_route_multi_label(
             jfc_level=jfc_level,
             mode=mode,
             danger=danger,
-            avoid=avoid,
+            system_penalty=penalty,
             excluded=excluded,
             base_system_cost=base_system_cost,
             distance_exponent=distance_exponent,

@@ -1,3 +1,4 @@
+import type { AvoidEntry } from '../../types';
 export function formatTime(minutes: number): string {
   if (minutes < 1) return `${Math.round(minutes * 60)}s`;
   if (minutes < 60) return `${Math.round(minutes)}m`;
@@ -84,4 +85,9 @@ export function secBandTone(band: 'HS' | 'LS' | 'NS'): 'ok' | 'warn' | 'bad' {
   if (band === 'HS') return 'bad';
   if (band === 'LS') return 'warn';
   return 'ok';
+}
+
+/** Wire format understood by /api/route and /api/route/swap. */
+export function encodeAvoid(entries: AvoidEntry[]): string {
+  return entries.map((e) => `${e.type}:${e.id}:${e.weight}`).join(',');
 }

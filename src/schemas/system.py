@@ -22,6 +22,7 @@ class SystemInfo:
     safe_spot_nearest: str = ""
     moon_count: int = 0
     gate_count: int = 0
+    sov_alliance_id: int = 0
     sov_alliance_name: str = ""
     sov_faction_name: str = ""
 

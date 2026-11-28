@@ -6,6 +6,8 @@
  * browsing) or QuotaExceededError must NOT break the form.
  */
 
+import type { AvoidEntry } from '../types';
+
 const KEY = 'evecapnav.prefs';
 
 export interface RoutePrefs {
@@ -22,6 +24,7 @@ export interface RoutePrefs {
   mode?: 'safe' | 'direct' | 'pos';
   gateMode?: 'off' | 'interregional' | 'all';
   avoidLowsec?: boolean;
+  avoid?: AvoidEntry[];
   waitWeight?: number;
 }
 

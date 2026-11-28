@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import SystemSearch from './SystemSearch';
 import ShipPicker from './ShipPicker';
+import AvoidPicker from './AvoidPicker';
 import { planRouteSSE } from '../../api';
 import { loadPrefs, savePrefs, clearPrefs } from '../../utils/persistence';
-import { parseFatigueInput, formatTime } from './format';
-import type { RouteResult } from '../../types';
+import { encodeAvoid, parseFatigueInput, formatTime } from './format';
+import type { AvoidEntry, RouteResult } from '../../types';
 import { Button, Checkbox, Field, Input, Mono, Panel, Select } from '../../components/ui';
 import { NO_SPINNER } from '../../lib/styles';
 
@@ -44,6 +45,7 @@ export interface RouteParams {
   jf_skill: number;
   initial_fatigue: number;
   mode: string;
+  avoid: string;
   avoid_lowsec: boolean;
   base_system_cost: number;
   distance_exponent: number;
@@ -120,7 +122,9 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
     initialPrefs.mode ?? 'safe',
   );
   const [jfSkill, setJfSkill] = useState(initialPrefs.jfSkill ?? 4);
-  const [avoidAlliances, setAvoidAlliances] = useState('');
+  const [avoid, setAvoid] = useState<AvoidEntry[]>(
+    Array.isArray(initialPrefs.avoid) ? initialPrefs.avoid : [],
+  );
   const [avoidLowsec, setAvoidLowsec] = useState(initialPrefs.avoidLowsec ?? false);
   const [loading, setLoading] = useState(false);
   const esRef = useRef<EventSource | null>(null);
@@ -151,7 +155,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
   }
 
   // Persist the form state to localStorage 500ms after the last change, so
-  // typing into Avoid alliances doesn't pile up writes. Wide deps array — we
+  // rapid edits don't pile up writes. Wide deps array — we
   // want every commit-worthy field to trigger a re-save.
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -169,11 +173,12 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
         mode,
         gateMode,
         avoidLowsec,
+        avoid,
         waitWeight,
       });
     }, 500);
     return () => clearTimeout(handle);
-  }, [originId, destId, shipName, shipClass, jdc, jfc, jfSkill, fatigue, mode, gateMode, avoidLowsec, waitWeight]);
+  }, [originId, destId, shipName, shipClass, jdc, jfc, jfSkill, fatigue, mode, gateMode, avoidLowsec, avoid, waitWeight]);
 
   function handleResetAll() {
     clearPrefs();
@@ -187,7 +192,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
     setFatigue(0);
     setMode('safe');
     setGateMode('off');
-    setAvoidAlliances('');
+    setAvoid([]);
     setAvoidLowsec(false);
     setWaitWeight(DEFAULT_WEIGHTS.wait_weight);
     setBaseSystemCost(DEFAULT_WEIGHTS.base_system_cost);
@@ -229,7 +234,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
       jfc_level: jfc,
       initial_fatigue: fatigue,
       mode,
-      avoid_alliances: avoidAlliances,
+      avoid: encodeAvoid(avoid),
       avoid_lowsec: avoidLowsec,
       gate_mode: gateMode,
       gate_equivalent_jumps: gateEquivalentJumps,
@@ -251,7 +256,11 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
           setLoading(false);
           if (result.error && !result.steps?.length) {
             const isNoRoute = /no route/i.test(result.error);
-            if (isNoRoute && avoidLowsec) {
+            if (isNoRoute && avoid.some((a) => a.weight === 'hard')) {
+              onError(
+                'No route found with the “Never” avoid entries in place. Try a jump weight instead of Never, or remove one.',
+              );
+            } else if (isNoRoute && avoidLowsec) {
               onError(
                 'No route found with low-sec avoidance on. Try allowing low-sec systems, enabling stargate hops, or a longer-range ship class.',
               );
@@ -278,6 +287,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
               jf_skill: jfSkill,
               initial_fatigue: fatigue,
               mode,
+              avoid: encodeAvoid(avoid),
               avoid_lowsec: avoidLowsec,
               base_system_cost: baseSystemCost,
               distance_exponent: distanceExponent,
@@ -410,15 +420,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
         />
       </Field>
 
-      <Field label="Avoid alliances">
-        <Input
-          type="text"
-          value={avoidAlliances}
-          onChange={(e) => setAvoidAlliances(e.target.value)}
-          placeholder="Goonswarm Federation, Pandemic Horde, ..."
-          data-testid="route.avoid-alliances"
-        />
-      </Field>
+      <AvoidPicker value={avoid} onChange={setAvoid} />
 
       <Field label="Low-sec systems" hint="Route through null-sec only. Origin and destination are always allowed.">
         <label className="flex cursor-pointer items-center gap-2 py-1 text-ui">
