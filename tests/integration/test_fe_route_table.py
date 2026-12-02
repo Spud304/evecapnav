@@ -99,7 +99,7 @@ def test_safe_au_subtext_renders_warp_and_nearest(
     # planets per system so the `warp X-Y` text always populates).
     from playwright.sync_api import expect
 
-    expect(safe_cell.locator(".text-\\[10\\.5px\\]").first).to_be_visible()
+    expect(safe_cell.locator(".text-tiny").first).to_be_visible()
     # And the cell's `title` attribute still carries the same info.
     title = safe_cell.get_attribute("title") or ""
     assert "warp" in title or "near" in title, title
@@ -333,8 +333,8 @@ def test_kills_cell_color_class_at_red_threshold(
     _route_through_danger(page, base_url)
     danger_row = route_data_rows(page).filter(has_text="ItgDanger").first
     kills_cell = danger_row.locator("td").nth(6)
-    classes = kills_cell.get_attribute("class") or ""
-    assert "color-bad" in classes, classes
+    classes = kills_cell.locator("span").first.get_attribute("class") or ""
+    assert "text-bad" in classes, classes
 
 
 def test_kills_cell_color_class_at_amber_threshold(
@@ -344,8 +344,8 @@ def test_kills_cell_color_class_at_amber_threshold(
     _route_through_danger(page, base_url)
     danger_row = route_data_rows(page).filter(has_text="ItgDanger").first
     kills_cell = danger_row.locator("td").nth(6)
-    classes = kills_cell.get_attribute("class") or ""
-    assert "color-warn" in classes, classes
+    classes = kills_cell.locator("span").first.get_attribute("class") or ""
+    assert "text-warn" in classes, classes
 
 
 def test_sov_owner_renders_under_system_name(

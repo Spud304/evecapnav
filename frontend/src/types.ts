@@ -43,6 +43,8 @@ export interface AlternativeSystem {
   sov_owner: string;
   moon_count: number;
   safe_spot_au: number;
+  /** Hit by a weighted avoid entry (hard-avoided systems are not offered). */
+  avoided?: boolean;
 }
 
 export interface RouteResult {
@@ -88,6 +90,23 @@ export interface SystemSearchResult {
   id: number;
   name: string;
   security: number;
+}
+
+export type AvoidKind = 's' | 'c' | 'r' | 'a';
+
+export interface AvoidSearchResult {
+  type: AvoidKind;
+  id: number;
+  name: string;
+  detail: string;
+}
+
+export interface AvoidEntry {
+  type: AvoidKind;
+  id: number;
+  name: string;
+  /** Jumps of detour this is worth, or 'hard' to never route through it. */
+  weight: number | 'hard';
 }
 
 export interface MapSystem {

@@ -12,6 +12,7 @@ from typing import Iterator
 
 from src.schemas.ship import ShipClass
 from src.schemas.system import SystemInfo
+from src.services.avoid import ResolvedAvoid, hop_cost, parse_avoid, resolve_avoid
 from src.pathfinder import find_route
 from src.pathfinder.graph_builder import build_jump_graph
 from src.pathfinder.single_criterion import _simulate_route
@@ -48,6 +49,8 @@ class RouteService:
         self.gate_graph: dict[int, list[tuple[int, bool, bool]]] = {}
         self.ship_classes: dict[str, ShipClass] = {}
         self.instance_path: str = ""
+        self.region_names: dict[int, str] = {}
+        self.constellation_names: dict[int, str] = {}
 
     def initialize(self, app) -> None:
         """Load SDE data, build graphs, fetch ESI on startup if stale, load sov."""
@@ -110,6 +113,7 @@ class RouteService:
                     self.systems[sid].safe_spot_warp = result.warp_between
                     self.systems[sid].safe_spot_nearest = result.nearest_label
 
+            self._load_area_names()
             self._startup_esi_fetch(app.instance_path)
             logger.info("Route data initialization complete")
 
@@ -201,6 +205,7 @@ class RouteService:
             sov_data = load_sovereignty(instance_path)
             for sid, sov_info in sov_data.items():
                 if sid in self.systems:
+                    self.systems[sid].sov_alliance_id = sov_info["alliance_id"] or 0
                     self.systems[sid].sov_alliance_name = sov_info["alliance_name"]
                     self.systems[sid].sov_faction_name = sov_info["faction_name"]
 
@@ -209,6 +214,81 @@ class RouteService:
             lock_fd.close()
         except OSError:
             logger.info("Another process is fetching ESI data, skipping")
+
+    def _load_area_names(self) -> None:
+        """Region/constellation names for the avoid picker. Older SDE dumps
+        (and the test seed) may lack ConstellationName; those stay unnamed."""
+        from sqlalchemy import text
+        from sqlalchemy.exc import OperationalError
+
+        from src.models.models import db
+
+        for table, target in (
+            ("RegionName", self.region_names),
+            ("ConstellationName", self.constellation_names),
+        ):
+            try:
+                with db.engine.connect() as conn:
+                    rows = conn.execute(
+                        text(
+                            f"SELECT parentTypeId, en FROM {table} "
+                            "WHERE parentTypeCategory = ''"
+                        )
+                    ).fetchall()
+            except OperationalError:
+                logger.warning("SDE has no %s table; names unavailable", table)
+                continue
+            target.update({r[0]: r[1] for r in rows if r[1]})
+
+    def resolve_avoid_param(self, params: dict, allowed_ids: set[int]) -> ResolvedAvoid:
+        unit = hop_cost(
+            params["mode"],
+            params["base_system_cost"],
+            params["distance_exponent"],
+            params["wait_weight"],
+        )
+        return resolve_avoid(
+            parse_avoid(params.get("avoid", "")), self.systems, allowed_ids, unit
+        )
+
+    def search_avoid(self, q: str, limit: int = 12) -> list[dict]:
+        """Typeahead across everything avoidable: regions, sov-holding
+        alliances, constellations and systems. Prefix matches rank first."""
+        q = q.strip().lower()
+        if len(q) < 2:
+            return []
+        regions: dict[int, int] = {}
+        constellations: dict[int, int] = {}
+        alliances: dict[int, tuple[str, int]] = {}
+        hits: list[tuple[int, int, str, dict]] = []
+
+        def consider(kind: str, order: int, eid: int, name: str, detail: str) -> None:
+            pos = name.lower().find(q)
+            if pos < 0:
+                return
+            row = {"type": kind, "id": eid, "name": name, "detail": detail}
+            hits.append((0 if pos == 0 else 1, order, name, row))
+
+        for s in self.systems.values():
+            regions[s.region_id] = regions.get(s.region_id, 0) + 1
+            constellations[s.constellation_id] = (
+                constellations.get(s.constellation_id, 0) + 1
+            )
+            if s.sov_alliance_id:
+                _, n = alliances.get(s.sov_alliance_id, ("", 0))
+                alliances[s.sov_alliance_id] = (s.sov_alliance_name, n + 1)
+        for rid, n in regions.items():
+            consider("r", 0, rid, self.region_names.get(rid, ""), f"{n} systems")
+        for aid, (name, n) in alliances.items():
+            consider("a", 1, aid, name, f"sov in {n} systems")
+        for cid, n in constellations.items():
+            consider("c", 2, cid, self.constellation_names.get(cid, ""), f"{n} systems")
+        for s in self.systems.values():
+            consider(
+                "s", 3, s.system_id, s.name, self.region_names.get(s.region_id, "")
+            )
+        hits.sort(key=lambda h: h[:3])
+        return [h[3] for h in hits[:limit]]
 
     def lowsec_exclusions(self, allowed_ids: set[int]) -> set[int]:
         """System IDs to exclude when routing with avoid_lowsec.
@@ -230,6 +310,7 @@ class RouteService:
         eff_range: float,
         limit: int = 10,
         avoid_lowsec: bool = False,
+        avoid: ResolvedAvoid | None = None,
     ) -> list[dict]:
         """Find candidate systems reachable from prev_id by JD at the
         given effective range, excluding any system already on the route.
@@ -246,6 +327,8 @@ class RouteService:
                 continue
             if avoid_lowsec and ns.security >= 0.0:
                 continue
+            if avoid and neighbor_id in avoid.excluded:
+                continue
             alts.append(
                 {
                     "id": neighbor_id,
@@ -255,6 +338,7 @@ class RouteService:
                     "sov_owner": ns.sov_alliance_name or ns.sov_faction_name,
                     "moon_count": ns.moon_count,
                     "safe_spot_au": ns.safe_spot_au,
+                    "avoided": bool(avoid and neighbor_id in avoid.matched),
                 }
             )
         alts.sort(key=lambda a: a["distance_ly"])
@@ -279,14 +363,16 @@ class RouteService:
         return load_cap_ship_types(self.ship_classes)
 
     @staticmethod
-    def compute_risk_score(steps: list, avoid_alliances: str) -> tuple[int, dict]:
+    def compute_risk_score(
+        steps: list, avoided_ids: set[int] | None = None
+    ) -> tuple[int, dict]:
         """Aggregate per-route risk into a 0–100 score plus a breakdown.
 
         Formula:
             total_kills     = Σ step.kills_per_hour
             peak_jumps      = Σ max(step.hourly_jumps)   (peak-hour traffic across the route)
             dead_end_count  = Σ 1 where step.gate_count == 1
-            hostile_systems = Σ 1 where step.sov_owner in avoid_alliances (comma-split)
+            hostile_systems = Σ 1 where step.system_id is hit by an avoid entry
 
             raw = 2.0 * total_kills + 0.05 * peak_jumps
                   + 10 * dead_end_count + 15 * hostile_systems
@@ -294,9 +380,7 @@ class RouteService:
 
         Per-hop normalization keeps long routes from auto-scoring high.
         """
-        avoid_list = [
-            a.strip().lower() for a in (avoid_alliances or "").split(",") if a.strip()
-        ]
+        avoided = avoided_ids or set()
         total_kills = sum(getattr(s, "kills_per_hour", 0) or 0 for s in steps)
         peak_jumps = 0.0
         for s in steps:
@@ -307,9 +391,7 @@ class RouteService:
             1 for s in steps if (getattr(s, "gate_count", 0) or 0) == 1
         )
         hostile_systems = sum(
-            1
-            for s in steps
-            if (getattr(s, "sov_owner", "") or "").lower() in avoid_list
+            1 for s in steps if getattr(s, "system_id", None) in avoided
         )
         raw = (
             2.0 * total_kills
@@ -342,7 +424,6 @@ class RouteService:
         initial_fatigue = params["initial_fatigue"]
         jfc_level = params["jfc_level"]
         mode = params["mode"]
-        avoid_alliances = params["avoid_alliances"]
         avoid_lowsec = params["avoid_lowsec"]
         base_system_cost = params["base_system_cost"]
         distance_exponent = params["distance_exponent"]
@@ -386,9 +467,10 @@ class RouteService:
 
         yield ("progress", "Searching for route...")
 
-        excluded = (
-            self.lowsec_exclusions({origin_id, dest_id}) if avoid_lowsec else None
-        )
+        avoid = self.resolve_avoid_param(params, {origin_id, dest_id})
+        excluded = set(avoid.excluded)
+        if avoid_lowsec:
+            excluded |= self.lowsec_exclusions({origin_id, dest_id})
 
         steps = find_route(
             origin_id=origin_id,
@@ -404,7 +486,7 @@ class RouteService:
             danger_data=danger_data,
             on_progress=on_progress_collect,
             mode=mode,
-            avoid_alliances=avoid_alliances if avoid_alliances else None,
+            system_penalty=avoid.penalty,
             exclude_systems=excluded,
             base_system_cost=base_system_cost,
             distance_exponent=distance_exponent,
@@ -451,12 +533,12 @@ class RouteService:
         for idx in range(1, len(steps)):
             prev_id = steps[idx - 1].system_id
             alternatives[str(steps[idx].system_id)] = self.find_alternatives(
-                prev_id, route_ids, eff_range, avoid_lowsec=avoid_lowsec
+                prev_id, route_ids, eff_range, avoid_lowsec=avoid_lowsec, avoid=avoid
             )
 
         jump_hops = sum(1 for s in steps if s.edge_type == "jump")
         gate_hops = sum(1 for s in steps if s.edge_type == "gate")
-        risk_score, risk_breakdown = self.compute_risk_score(steps, avoid_alliances)
+        risk_score, risk_breakdown = self.compute_risk_score(steps, avoid.matched)
 
         # Convert fuel units → ISK using cached prices. Helium is the proxy
         # isotope until per-race fuel accounting lands (B3 scope note).
@@ -546,7 +628,8 @@ class RouteService:
         replaced_id = current_path[hop_index]
         dest_id = current_path[-1]
 
-        excluded = {replaced_id}
+        avoid = self.resolve_avoid_param(params, {alt_system_id, dest_id})
+        excluded = {replaced_id} | avoid.excluded
         if avoid_lowsec:
             excluded |= self.lowsec_exclusions({alt_system_id, dest_id})
 
@@ -561,6 +644,7 @@ class RouteService:
             fuel_per_ly=sc.fuel_per_ly,
             danger_data=danger_data,
             mode=mode,
+            system_penalty=avoid.penalty,
             exclude_systems=excluded,
             base_system_cost=base_system_cost,
             distance_exponent=distance_exponent,
@@ -597,7 +681,7 @@ class RouteService:
         for idx in range(1, len(steps)):
             prev_id = steps[idx - 1].system_id
             alternatives[str(steps[idx].system_id)] = self.find_alternatives(
-                prev_id, route_ids, eff_range, avoid_lowsec=avoid_lowsec
+                prev_id, route_ids, eff_range, avoid_lowsec=avoid_lowsec, avoid=avoid
             )
 
         return {

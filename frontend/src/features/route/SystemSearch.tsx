@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
-import { searchSystems } from '../api';
-import type { SystemSearchResult } from '../types';
-import { secColor } from '../utils/format';
+import { searchSystems } from '../../api';
+import type { SystemSearchResult } from '../../types';
+import { secColor } from './format';
+import { Field, Input, Mono } from '../../components/ui';
 
 interface Props {
   label: string;
@@ -49,31 +50,30 @@ export default function SystemSearch({ label, defaultValue = '', onSelect }: Pro
   }
 
   return (
-    <div ref={wrapRef} className="relative flex flex-col">
-      <label className="field-label">{label}</label>
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => handleInput(e.target.value)}
-        placeholder="Type system name…"
-        autoComplete="off"
-        className="input"
-      />
+    <div ref={wrapRef} className="relative">
+      <Field label={label}>
+        <Input
+          type="text"
+          value={query}
+          onChange={(e) => handleInput(e.target.value)}
+          placeholder="search systems"
+          autoComplete="off"
+          data-testid={`search.${label.toLowerCase()}`}
+        />
+      </Field>
       {open && (
-        <div className="absolute z-50 left-0 right-0 top-full mt-px bg-[var(--color-paper)] border border-[var(--color-line)] rounded-b-md shadow-md max-h-48 overflow-y-auto">
+        <div className="absolute left-0 right-0 top-full z-50 mt-px max-h-48 overflow-y-auto rounded border border-line bg-panel shadow-lg">
           {results.map((s) => (
             <div
               key={s.id}
               onClick={() => handleSelect(s)}
-              className="px-3 py-1.5 cursor-pointer hover:bg-[var(--color-surface-2)] text-[var(--color-ink)] text-[12px]"
+              className="cursor-pointer px-2 py-1 text-ui hover:bg-panel-2"
+              data-testid={`search.option.${s.id}`}
             >
               {s.name}{' '}
-              <span
-                className="font-semibold"
-                style={{ color: secColor(s.security) }}
-              >
-                ({s.security.toFixed(1)})
-              </span>
+              <Mono className="font-semibold" >
+                <span style={{ color: secColor(s.security) }}>({s.security.toFixed(1)})</span>
+              </Mono>
             </div>
           ))}
         </div>

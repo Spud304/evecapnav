@@ -13,13 +13,13 @@ class _Step:
     kills_per_hour: int = 0
     hourly_jumps: list | None = None
     gate_count: int = 5
-    sov_owner: str = ""
+    system_id: int = 0
 
 
-def _compute(steps, avoid_alliances=""):
+def _compute(steps, avoided_ids=None):
     from src.services.route_service import RouteService
 
-    return RouteService.compute_risk_score(steps, avoid_alliances)
+    return RouteService.compute_risk_score(steps, avoided_ids)
 
 
 class TestRiskScore:
@@ -63,17 +63,12 @@ class TestRiskScore:
         assert score == 5
         assert breakdown["dead_ends"] == 1
 
-    def test_hostile_sov_matches_avoid_list_case_insensitively(self):
-        steps = [
-            _Step(sov_owner="Goonswarm Federation"),
-            _Step(sov_owner="Pandemic Horde"),
-        ]
-        score, breakdown = _compute(
-            steps, avoid_alliances="goonswarm federation, brave"
-        )
-        # 1 hostile system * 15 / 2 hops = 7 (rounded).
+    def test_hostile_counts_steps_hit_by_avoid_entries(self):
+        steps = [_Step(system_id=1), _Step(system_id=2)]
+        score, breakdown = _compute(steps, avoided_ids={1, 99})
+        # 1 hostile system * 15 / 2 hops = 7.5.
         assert breakdown["hostile_systems"] == 1
-        assert score == 8 or score == 7  # round-half tolerance
+        assert score in (7, 8)  # round-half tolerance
 
     def test_score_caps_at_100(self):
         """A pathological route with massive kills should max out at 100."""

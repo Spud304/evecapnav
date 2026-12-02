@@ -1,10 +1,10 @@
-"""Dark theme — verify the palette flipped via index.css is actually applied.
+"""Theme tokens — verify the palette from index.css is actually applied.
 
-We sample the computed background color of `<body>` and the page header.
-Both should be dark (RGB sum well under 384, i.e. far from a white #fff
-which sums to 765). Specific hex values aren't asserted because Tailwind's
-@theme generator may emit slightly different RGB strings; the threshold-
-based check still catches a regression to a light palette.
+The app defaults to the LIGHT theme; the header toggle (data-testid
+"shell.theme") flips the root data-theme attribute to dark and back. We
+sample computed colors of `<body>` and the header rather than asserting
+exact hex values, because Tailwind's @theme generator may emit slightly
+different RGB strings; threshold checks still catch a palette regression.
 """
 
 from __future__ import annotations
@@ -23,27 +23,36 @@ def _rgb_sum(rgb: str) -> int:
         return 999
 
 
-def test_body_background_is_dark(page: Page, base_url: str) -> None:
+def _body_bg(page: Page) -> str:
+    return page.evaluate("getComputedStyle(document.body).backgroundColor")
+
+
+def test_default_theme_is_light(page: Page, base_url: str) -> None:
     page.goto(base_url)
-    bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
+    bg = _body_bg(page)
+    assert _rgb_sum(bg) > 600, f"body background not light: {bg}"
+
+
+def test_dark_toggle_applies_dark_palette(page: Page, base_url: str) -> None:
+    """Toggling to dark must darken the canvas and lighten the text."""
+    page.goto(base_url)
+    page.get_by_test_id("shell.theme").click()
+    bg = _body_bg(page)
     assert _rgb_sum(bg) < 80, f"body background not dark: {bg}"
-
-
-def test_text_color_is_light(page: Page, base_url: str) -> None:
-    """Body text must contrast against the dark canvas (RGB sum well above 384)."""
-    page.goto(base_url)
     fg = page.evaluate("getComputedStyle(document.body).color")
     assert _rgb_sum(fg) > 384, f"body text color not light enough: {fg}"
-
-
-def test_header_is_dark_paper(page: Page, base_url: str) -> None:
-    """The header uses --color-paper (#161b22) which is a few notches lighter
-    than the canvas but still dark."""
-    page.goto(base_url)
     header_bg = page.evaluate(
         "getComputedStyle(document.querySelector('header')).backgroundColor"
     )
     assert _rgb_sum(header_bg) < 120, f"header bg not dark: {header_bg}"
+
+
+def test_theme_choice_persists_across_reload(page: Page, base_url: str) -> None:
+    page.goto(base_url)
+    page.get_by_test_id("shell.theme").click()
+    assert _rgb_sum(_body_bg(page)) < 80
+    page.reload()
+    assert _rgb_sum(_body_bg(page)) < 80, "dark theme not restored after reload"
 
 
 def test_no_legacy_light_classes_in_dom(page: Page, base_url: str) -> None:

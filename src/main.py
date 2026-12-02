@@ -58,4 +58,4 @@ if os.environ.get("CELERY_WORKER") != "1":
     init_route_data(app)
 
 if __name__ == "__main__":
-    app.run(debug=False, host="localhost", port=6001)
+    app.run(debug=False, host="localhost", port=int(os.environ.get("PORT", "6001")))

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { getCapShips } from '../api';
-import type { CapShip } from '../types';
+import { getCapShips } from '../../api';
+import type { CapShip } from '../../types';
+import { Field, Input, Mono } from '../../components/ui';
 
 interface Props {
   /** Currently selected ship type name (e.g. "Nyx"). Empty string until picked. */
@@ -96,40 +97,32 @@ export default function ShipPicker({ value, jdcLevel, onSelect }: Props) {
   }
 
   return (
-    <div ref={wrapRef} className="relative flex flex-col">
-      <label className="field-label">Ship</label>
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlight(0); }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={handleKey}
-        placeholder="Archon, Nyx, Naglfar…"
-        autoComplete="off"
-        className="input"
-        data-testid="ship-picker-input"
-      />
-      {selected && effRange != null && (
-        <div
-          className="mt-1 text-[10.5px] text-[var(--color-muted)]"
-          data-testid="ship-range-badge"
-        >
-          Range{' '}
-          <span className="text-[var(--color-ink)] font-semibold">
-            {effRange.toFixed(1)} LY
-          </span>{' '}
-          · Fuel{' '}
-          <span className="text-[var(--color-ink)] font-semibold">
-            {selected.fuel_per_ly}/LY
-          </span>{' '}
-          · Fatigue{' '}
-          <span className="text-[var(--color-ink)] font-semibold">
-            ×{selected.fatigue_multiplier}
-          </span>
-        </div>
-      )}
+    <div ref={wrapRef} className="relative">
+      <Field
+        label="Ship"
+        hint={
+          selected && effRange != null ? (
+            <span data-testid="ship-range-badge">
+              Range <Mono className="font-semibold text-fg">{effRange.toFixed(1)} LY</Mono> · Fuel{' '}
+              <Mono className="font-semibold text-fg">{selected.fuel_per_ly}/LY</Mono> · Fatigue{' '}
+              <Mono className="font-semibold text-fg">×{selected.fatigue_multiplier}</Mono>
+            </span>
+          ) : undefined
+        }
+      >
+        <Input
+          type="text"
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlight(0); }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={handleKey}
+          placeholder="Archon, Nyx, Naglfar…"
+          autoComplete="off"
+          data-testid="ship-picker-input"
+        />
+      </Field>
       {open && filtered.length > 0 && (
-        <div className="absolute z-50 left-0 right-0 top-full mt-px bg-[var(--color-paper)] border border-[var(--color-line)] rounded-b-md shadow-md max-h-64 overflow-y-auto">
+        <div className="absolute left-0 right-0 top-full z-50 mt-px max-h-64 overflow-y-auto rounded border border-line bg-panel shadow-lg">
           {filtered.map((s, i) => (
             <div
               key={s.type_id}
@@ -137,13 +130,13 @@ export default function ShipPicker({ value, jdcLevel, onSelect }: Props) {
               onMouseEnter={() => setHighlight(i)}
               data-testid="ship-picker-option"
               data-ship-name={s.type_name}
-              className={`px-3 py-1.5 cursor-pointer text-[12px] flex items-baseline justify-between ${
-                i === highlight ? 'bg-[var(--color-surface-2)]' : ''
+              className={`flex cursor-pointer items-baseline justify-between px-2 py-1 text-ui ${
+                i === highlight ? 'bg-panel-2' : ''
               }`}
             >
-              <span className="text-[var(--color-ink)]">{s.type_name}</span>
-              <span className="text-[var(--color-muted)] text-[11px]">
-                {s.class_label} · {s.base_range_ly} LY
+              <span>{s.type_name}</span>
+              <span className="text-label text-muted">
+                {s.class_label} · <Mono>{s.base_range_ly} LY</Mono>
               </span>
             </div>
           ))}

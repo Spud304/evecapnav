@@ -162,5 +162,5 @@ def test_sov_owner_empty_string_omits_subtext(page: Page, base_url: str) -> None
     mock_route_response(page, result=result)
     plan_origin_to_dest(page, base_url)
     # The System cell's bold name div should have NO sibling muted div.
-    sub = route_data_rows(page).nth(0).locator("td").nth(1).locator(".text-\\[11px\\]")
+    sub = route_data_rows(page).nth(0).locator("td").nth(1).locator('[data-testid="sov-owner"]')
     expect(sub).to_have_count(0)
