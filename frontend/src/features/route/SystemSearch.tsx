@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import clsx from 'clsx';
 import { searchSystems } from '../../api';
 import type { SystemSearchResult } from '../../types';
 import { secColor } from './format';
@@ -9,10 +10,12 @@ interface Props {
   /** Optional initial input value (used by RouteControls when hydrating
    *  saved preferences from localStorage). */
   defaultValue?: string;
+  testId?: string;
+  className?: string;
   onSelect: (id: number, name: string) => void;
 }
 
-export default function SystemSearch({ label, defaultValue = '', onSelect }: Props) {
+export default function SystemSearch({ label, defaultValue = '', testId, className, onSelect }: Props) {
   const [query, setQuery] = useState(defaultValue);
   const [results, setResults] = useState<SystemSearchResult[]>([]);
   const [open, setOpen] = useState(false);
@@ -50,7 +53,7 @@ export default function SystemSearch({ label, defaultValue = '', onSelect }: Pro
   }
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className={clsx('relative', className)}>
       <Field label={label}>
         <Input
           type="text"
@@ -58,7 +61,7 @@ export default function SystemSearch({ label, defaultValue = '', onSelect }: Pro
           onChange={(e) => handleInput(e.target.value)}
           placeholder="search systems"
           autoComplete="off"
-          data-testid={`search.${label.toLowerCase()}`}
+          data-testid={testId ?? `search.${label.toLowerCase()}`}
         />
       </Field>
       {open && (

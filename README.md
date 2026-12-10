@@ -6,10 +6,10 @@ Capital ship jump route planner for EVE Online. No login required — plan safe 
 
 - **Bicriterion (cost + fatigue) multi-label Dijkstra pathfinder.** Each search label carries `(cost, fatigue, cooldown, …)`; non-dominated labels per system are retained so the search can trade "wait longer at X" against "different topology via Y." Single-criterion A* kept as a horizon seed and no-route fallback.
 - **Routing modes**: Safe (avoids danger), Direct (shortest), POS Hopping (prefers moon-rich systems). Plus mixed JD + stargate routing (off / inter-regional shortcuts / all gates).
-- **"Quickest ⇄ Least jumps" slider** controls the `wait_weight` parameter — tolerate fatigue waits to use fewer JD hops, or avoid waits and accept more total hops. Per-hop overhead scales with wait_weight so the search biases topology too, not just wait time.
-- **Interactive star map** — canvas-rendered EVE galaxy with pan/zoom, region labels tinted by dominant sov holder, alliance/faction-colored system dots with security-band edge rings, hover tooltips, click-anywhere-to-pan, auto-zoom-to-fit on a planned route, and color-coded route overlay (cyan = gate hop, green = JD hop) with endpoint markers.
+- **"Quickest ⇄ Least jumps" slider** controls the `wait_weight` parameter — tolerate fatigue waits to use fewer JDs, or avoid waits and accept more total jumps. Per-hop overhead scales with wait_weight so the search biases topology too, not just wait time.
+- **Interactive star map** — canvas-rendered EVE galaxy with pan/zoom, region labels tinted by dominant sov holder, alliance/faction-colored system dots with security-band edge rings, hover tooltips, click-anywhere-to-pan, auto-zoom-to-fit on a planned route, and color-coded route overlay (cyan = gate jump, green = JD) with endpoint markers.
 - **Search-and-pan-to-system** — picking an origin or destination from the autocomplete also pans the map there.
-- **Total-hop breakdown** — the route summary distinguishes JD activations from stargate hops.
+- **Total-jump breakdown** — the route summary distinguishes JD activations from stargate jumps.
 - **Dead-end system detection** — systems with only 1 stargate are flagged with a "Dead End" pill and penalized in safe mode (one entry/exit = easy to camp).
 - **Advanced weight tuning** — configurable base system cost, distance exponent, danger/jumps/activity weights, wait weight, dead-end penalty, moon bonus.
 - **Safe spot scoring** — finds the best celestial pair for mid-warp bookmarks, shows distance to nearest probe reference.
@@ -17,7 +17,7 @@ Capital ship jump route planner for EVE Online. No login required — plan safe 
 - **zKillboard threat intel** — active PVPers, group kill ratio, hourly activity patterns per system.
 - **Time zone awareness** — suggests quietest jump window based on historical kill patterns.
 - **Fuel calculator** with Jump Fuel Conservation skill support.
-- **Alternative system selection** — view and swap in different waypoints at each hop.
+- **Alternative system selection** — view and swap in different systems at each jump; only the leg between two stops is re-routed.
 - **Route sharing** — copy route as text for Discord/Slack, open in Dotlan jump planner.
 - **Optional 24h jump history** — uses aggregated jump data from a FastAPI service instead of ESI's hourly snapshot.
 

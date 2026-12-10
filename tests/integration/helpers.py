@@ -25,8 +25,8 @@ def select_system(page: Page, label: str, system_name: str) -> None:
 def plan_route(page: Page) -> None:
     """Click the Plan Route button and wait for the result table to render."""
     page.get_by_role("button", name="Plan Route").click()
-    # Result is rendered once the summary card with "Total Hops" shows up.
-    page.get_by_text("Total Hops", exact=True).wait_for(state="visible", timeout=10_000)
+    # Result is rendered once the summary card with "Total Jumps" shows up.
+    page.get_by_text("Total Jumps", exact=True).wait_for(state="visible", timeout=10_000)
 
 
 def route_system_names(page: Page) -> list[str]:
@@ -170,7 +170,7 @@ def add_avoid(page: Page, query: str, entry_key: str) -> None:
 
 def set_gate_mode(page: Page, mode: str) -> None:
     """Pick a gate-mode dropdown value (`off` / `interregional` / `all`)."""
-    sel = page.get_by_text("Stargate hops", exact=True).locator("..").locator("select")
+    sel = page.get_by_text("Stargate jumps", exact=True).locator("..").locator("select")
     sel.select_option(value=mode)
 
 
@@ -215,14 +215,14 @@ def collapse_alternatives(page: Page, hop_index: int) -> None:
 def read_summary_card(page: Page) -> dict[str, str]:
     """Return the summary cells as `{label: primary_value}`.
 
-    The layout has five labelled cells: Total Hops, Total LY, Fuel,
+    The layout has five labelled cells: Total Jumps, Total LY, Fuel,
     Total Wait, and a merged Quietest cell (two lines — jumps and kills).
     The merged cell's two lines are exposed as keys
     ``Quietest · Jumps`` / ``Quietest · Kills`` to keep test assertions
     stable across the merge.
     """
     out: dict[str, str] = {}
-    for label in ("Total Hops", "Total LY", "Fuel", "Total Wait", "Risk"):
+    for label in ("Total Jumps", "Total LY", "Fuel", "Total Wait", "Risk"):
         cell = page.get_by_text(label, exact=True).locator("..")
         out[label] = cell.locator(".stat-value").first.inner_text().strip()
     # Merged Quietest cell: each line is identified by a data-testid. The

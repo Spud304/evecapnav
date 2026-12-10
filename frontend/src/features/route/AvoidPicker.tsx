@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { searchAvoid } from '../../api';
 import type { AvoidEntry, AvoidKind, AvoidSearchResult } from '../../types';
-import { Badge, Checkbox, Field, Input, type Tone } from '../../components/ui';
+import { Badge, Checkbox, Field, Input, NumberInput, type Tone } from '../../components/ui';
 import { NO_SPINNER } from '../../lib/styles';
 
 const KIND_LABEL: Record<AvoidKind, string> = { s: 'Sys', c: 'Const', r: 'Region', a: 'Alliance' };
@@ -18,8 +18,7 @@ interface Props {
   onChange: (next: AvoidEntry[]) => void;
 }
 
-/** Free-typed weight. Keeps its own text so the field can be cleared mid-edit;
- *  only positive numbers are committed, and blur snaps back to the last good one. */
+/** Detour weight. Emptied, it falls back to the default; while "never" is on it is disabled. */
 function WeightInput({
   entryKey,
   name,
@@ -31,27 +30,26 @@ function WeightInput({
   weight: AvoidEntry['weight'];
   onCommit: (w: number) => void;
 }) {
-  const [raw, setRaw] = useState(weight === 'hard' ? '' : String(weight));
-  const never = weight === 'hard';
+  const shared = {
+    step: 0.5,
+    className: `mono h-6 w-14 text-right disabled:opacity-50 ${NO_SPINNER}`,
+    'aria-label': `Jumps of detour to avoid ${name}`,
+    'data-testid': `avoid.weight.${entryKey}`,
+  };
   return (
     <label className="flex items-center gap-1 text-label text-muted">
-      <Input
-        type="number"
-        min={0}
-        step={0.5}
-        disabled={never}
-        value={never ? '' : raw}
-        placeholder={never ? '–' : undefined}
-        onChange={(ev) => {
-          setRaw(ev.target.value);
-          const n = Number(ev.target.value);
-          if (ev.target.value !== '' && Number.isFinite(n) && n > 0) onCommit(n);
-        }}
-        onBlur={() => setRaw(never ? '' : String(weight))}
-        className={`mono h-6 w-14 text-right disabled:opacity-50 ${NO_SPINNER}`}
-        aria-label={`Jumps of detour to avoid ${name}`}
-        data-testid={`avoid.weight.${entryKey}`}
-      />
+      {weight === 'hard' ? (
+        <Input {...shared} type="number" disabled value="" placeholder="–" readOnly />
+      ) : (
+        <NumberInput
+          {...shared}
+          value={weight}
+          onValueChange={onCommit}
+          fallback={FALLBACK_WEIGHT}
+          min={0}
+          allow={(n) => n > 0}
+        />
+      )}
       jumps
     </label>
   );
@@ -144,7 +142,7 @@ export default function AvoidPicker({ value, onChange }: Props) {
     <div ref={wrapRef}>
       <Field
         label="Avoid"
-        hint="Enter adds the top match. The number is how many extra jumps a detour around it is worth. Origin and destination are always allowed."
+        hint="Enter adds the top match. The number is how many extra jumps a detour around it is worth. Every stop on your list is always allowed."
       >
         {value.length > 0 && (
           <ul className="mb-1 flex flex-col gap-1" data-testid="avoid.list">
@@ -159,8 +157,6 @@ export default function AvoidPicker({ value, onChange }: Props) {
                   {e.name}
                 </span>
                 <WeightInput
-                  // Remount when Never flips so the text re-seeds from the new weight.
-                  key={e.weight === 'hard' ? 'never' : 'num'}
                   entryKey={keyOf(e)}
                   name={e.name}
                   weight={e.weight}

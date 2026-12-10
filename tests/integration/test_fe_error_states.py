@@ -32,7 +32,7 @@ def test_no_route_error_with_gate_mode_off(page: Page, base_url: str, reseed) ->
     expect(page.get_by_text("No route found at this ship", exact=False)).to_be_visible(
         timeout=15_000
     )
-    expect(page.get_by_text("Try enabling stargate hops", exact=False)).to_be_visible()
+    expect(page.get_by_text("Try enabling stargate jumps", exact=False)).to_be_visible()
 
 
 def test_no_route_error_with_gate_mode_interregional(
@@ -66,7 +66,7 @@ def test_no_route_error_with_gate_mode_all_mocked(page: Page, base_url: str) -> 
     set_gate_mode(page, "all")
     page.get_by_role("button", name="Plan Route").click()
     expect(
-        page.get_by_text("Origin and destination may not be connected", exact=False)
+        page.get_by_text("may not be connected via stargates", exact=False)
     ).to_be_visible(timeout=10_000)
 
 

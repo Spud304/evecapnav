@@ -21,7 +21,7 @@ def test_summary_card_renders_jumps_fuel_wait_quiet(
     reseed("empty")
     plan_origin_to_dest(page, base_url)
     summary = read_summary_card(page)
-    assert summary["Total Hops"] == "2"
+    assert summary["Total Jumps"] == "2"
     # Fuel is route-dependent but always > 0 for a 2-hop carrier route.
     assert summary["Fuel"] not in {"0", "—"}, summary
     # Total LY sums the distance of jump-drive hops only (gate hops contribute 0).
@@ -122,7 +122,7 @@ def test_copy_as_text_writes_clipboard(page: Page, base_url: str, reseed) -> Non
     assert "ItgOrigin" in clip
     assert "ItgDanger" in clip
     assert "ItgDest" in clip
-    assert "Total: 2 hops" in clip
+    assert "Total: 2 jumps" in clip
 
 
 def test_open_in_dotlan_builds_url(page: Page, base_url: str, reseed) -> None:

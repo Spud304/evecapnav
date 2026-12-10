@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -86,6 +87,61 @@ export function Input({ className, invalid, ...props }: InputHTMLAttributes<HTML
         invalid ? 'border-warn' : 'border-line',
         className,
       )}
+    />
+  )
+}
+
+/**
+ * Number field that can be emptied while typing. Empty means "use `fallback`",
+ * which shows as the placeholder. Text that is not an acceptable number is not
+ * committed and is dropped on blur.
+ */
+export function NumberInput({
+  value,
+  onValueChange,
+  fallback,
+  allow,
+  min,
+  max,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max'> & {
+  value: number
+  onValueChange: (n: number) => void
+  fallback: number
+  allow?: (n: number) => boolean
+  min?: number
+  max?: number
+}) {
+  const [raw, setRaw] = useState(String(value))
+  // Last value this field saw or sent; a different `value` came from outside (reset, slider).
+  const [known, setKnown] = useState(value)
+  if (value !== known) {
+    setKnown(value)
+    setRaw(String(value))
+  }
+  const ok = (n: number) =>
+    Number.isFinite(n) && (min === undefined || n >= min) && (max === undefined || n <= max) && (allow?.(n) ?? true)
+  return (
+    <Input
+      {...props}
+      type="number"
+      min={min}
+      max={max}
+      value={raw}
+      placeholder={String(fallback)}
+      onChange={(e) => {
+        const text = e.target.value
+        setRaw(text)
+        const n = text === '' ? fallback : Number(text)
+        if (ok(n)) {
+          setKnown(n)
+          onValueChange(n)
+        }
+      }}
+      onBlur={(e) => {
+        if (raw !== '' && !ok(Number(raw))) setRaw(String(value))
+        props.onBlur?.(e)
+      }}
     />
   )
 }

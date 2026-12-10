@@ -8,8 +8,10 @@ to swap *to*.
 
 import logging
 import os
+from itertools import pairwise
 from typing import Iterator
 
+from src.schemas.route import RouteStep
 from src.schemas.ship import ShipClass
 from src.schemas.system import SystemInfo
 from src.services.avoid import ResolvedAvoid, hop_cost, parse_avoid, resolve_avoid
@@ -34,6 +36,8 @@ from src.stores.system_store import load_systems
 from src.services.system_service import precompute_safety_scores
 
 logger = logging.getLogger(__name__)
+
+MAX_WAYPOINTS = 12
 
 
 class RouteService:
@@ -240,6 +244,10 @@ class RouteService:
                 continue
             target.update({r[0]: r[1] for r in rows if r[1]})
 
+    def _system_name(self, system_id: int) -> str:
+        s = self.systems.get(system_id)
+        return s.name if s else str(system_id)
+
     def resolve_avoid_param(self, params: dict, allowed_ids: set[int]) -> ResolvedAvoid:
         unit = hop_cost(
             params["mode"],
@@ -417,30 +425,27 @@ class RouteService:
         via `intel_service`, computes alternatives, and assembles the
         final result payload. Controllers wrap each tuple in SSE format.
         """
-        origin_id = params["origin_id"]
-        dest_id = params["dest_id"]
+        waypoints: list[int] = params["waypoints"]
         ship_class_label = params["ship_class"]
         jdc_level = params["jdc_level"]
         initial_fatigue = params["initial_fatigue"]
-        jfc_level = params["jfc_level"]
-        mode = params["mode"]
         avoid_lowsec = params["avoid_lowsec"]
-        base_system_cost = params["base_system_cost"]
-        distance_exponent = params["distance_exponent"]
-        danger_weight = params["danger_weight"]
-        jumps_weight = params["jumps_weight"]
-        activity_weight = params["activity_weight"]
-        dead_end_penalty = params["dead_end_penalty"]
-        pos_moon_bonus = params["pos_moon_bonus"]
         gate_mode = params["gate_mode"]
         gate_equivalent_jumps = params["gate_equivalent_jumps"]
-        wait_weight = params["wait_weight"]
 
-        if not origin_id or not dest_id or not ship_class_label:
+        if len(waypoints) < 2 or not ship_class_label:
             yield (
                 "error",
                 {"error": "origin_id, destination_id, and ship_class are required"},
             )
+            return
+
+        if len(waypoints) > MAX_WAYPOINTS:
+            yield ("error", {"error": f"At most {MAX_WAYPOINTS} stops per route"})
+            return
+
+        if any(a == b for a, b in pairwise(waypoints)):
+            yield ("error", {"error": "Two consecutive stops are the same system"})
             return
 
         if ship_class_label not in self.ship_classes:
@@ -460,53 +465,85 @@ class RouteService:
                 flush=True,
             )
 
-        progress_messages: list[str] = []
-
-        def on_progress_collect(msg: str) -> None:
-            progress_messages.append(msg)
-
         yield ("progress", "Searching for route...")
 
-        avoid = self.resolve_avoid_param(params, {origin_id, dest_id})
+        stop_ids = set(waypoints)
+        avoid = self.resolve_avoid_param(params, stop_ids)
         excluded = set(avoid.excluded)
         if avoid_lowsec:
-            excluded |= self.lowsec_exclusions({origin_id, dest_id})
+            excluded |= self.lowsec_exclusions(stop_ids)
 
-        steps = find_route(
-            origin_id=origin_id,
-            dest_id=dest_id,
-            systems=self.systems,
-            graph=self.graph,
-            base_range_ly=sc.base_range_ly,
-            jdc_level=jdc,
-            fatigue_multiplier=sc.fatigue_multiplier,
-            fuel_per_ly=sc.fuel_per_ly,
-            initial_fatigue_min=initial_fatigue,
-            jfc_level=jfc_level,
-            danger_data=danger_data,
-            on_progress=on_progress_collect,
-            mode=mode,
-            system_penalty=avoid.penalty,
-            exclude_systems=excluded,
-            base_system_cost=base_system_cost,
-            distance_exponent=distance_exponent,
-            danger_weight=danger_weight,
-            jumps_weight=jumps_weight,
-            activity_weight=activity_weight,
-            dead_end_penalty=dead_end_penalty,
-            pos_moon_bonus=pos_moon_bonus,
-            gate_graph=self.gate_graph if self.gate_graph else None,
-            gate_mode=gate_mode,
-            gate_equivalent_jumps=gate_equivalent_jumps,
-            wait_weight=wait_weight,
-        )
+        # Each leg is searched on its own; fatigue left at the end of one leg
+        # is the starting fatigue of the next.
+        steps: list[RouteStep] = []
+        n_legs = len(waypoints) - 1
+        fatigue = initial_fatigue
+        for leg, (leg_origin, leg_dest) in enumerate(pairwise(waypoints), 1):
+            if n_legs > 1:
+                leg_name = (
+                    f"{self._system_name(leg_origin)} → {self._system_name(leg_dest)}"
+                )
+                yield ("progress", f"Leg {leg}/{n_legs}: {leg_name}")
+            progress_messages: list[str] = []
+            leg_steps = find_route(
+                origin_id=leg_origin,
+                dest_id=leg_dest,
+                systems=self.systems,
+                graph=self.graph,
+                base_range_ly=sc.base_range_ly,
+                jdc_level=jdc,
+                fatigue_multiplier=sc.fatigue_multiplier,
+                fuel_per_ly=sc.fuel_per_ly,
+                initial_fatigue_min=fatigue,
+                jfc_level=params["jfc_level"],
+                danger_data=danger_data,
+                on_progress=progress_messages.append,
+                mode=params["mode"],
+                system_penalty=avoid.penalty,
+                exclude_systems=excluded,
+                base_system_cost=params["base_system_cost"],
+                distance_exponent=params["distance_exponent"],
+                danger_weight=params["danger_weight"],
+                jumps_weight=params["jumps_weight"],
+                activity_weight=params["activity_weight"],
+                dead_end_penalty=params["dead_end_penalty"],
+                pos_moon_bonus=params["pos_moon_bonus"],
+                gate_graph=self.gate_graph if self.gate_graph else None,
+                gate_mode=gate_mode,
+                gate_equivalent_jumps=gate_equivalent_jumps,
+                wait_weight=params["wait_weight"],
+            )
+            for msg in progress_messages:
+                yield ("progress", msg)
 
-        for msg in progress_messages:
-            yield ("progress", msg)
+            if not leg_steps:
+                error = "No route found"
+                if n_legs > 1:
+                    error += (
+                        f" from {self._system_name(leg_origin)} to "
+                        f"{self._system_name(leg_dest)}"
+                    )
+                yield ("result", {"error": error, "steps": []})
+                return
 
-        if not steps:
-            yield ("result", {"error": "No route found", "steps": []})
-            return
+            if steps:
+                # The search may wait at a leg's start to shed fatigue; that
+                # wait happens at the stop, so fold it into the stop's row.
+                stop, start = steps[-1], leg_steps[0]
+                stop.wait_minutes = round(stop.wait_minutes + start.wait_minutes, 1)
+                stop.wait_cooldown_minutes = round(
+                    stop.wait_cooldown_minutes + start.wait_cooldown_minutes, 1
+                )
+                stop.wait_decay_minutes = round(
+                    stop.wait_decay_minutes + start.wait_decay_minutes, 1
+                )
+                stop.fatigue_after_minutes = start.fatigue_after_minutes
+                leg_steps = leg_steps[1:]
+            else:
+                leg_steps[0].is_waypoint = True
+            leg_steps[-1].is_waypoint = True
+            steps.extend(leg_steps)
+            fatigue = steps[-1].fatigue_after_minutes
 
         total_fuel = sum(s.fuel_cost for s in steps)
         total_wait = sum(s.wait_minutes for s in steps)
@@ -530,9 +567,12 @@ class RouteService:
         eff_range = get_effective_range(sc.base_range_ly, jdc)
         route_ids = {s.system_id for s in steps}
         alternatives: dict[str, list[dict]] = {}
+        # Keyed by row index: a system can appear in more than one leg.
         for idx in range(1, len(steps)):
+            if steps[idx].is_waypoint:
+                continue
             prev_id = steps[idx - 1].system_id
-            alternatives[str(steps[idx].system_id)] = self.find_alternatives(
+            alternatives[str(idx)] = self.find_alternatives(
                 prev_id, route_ids, eff_range, avoid_lowsec=avoid_lowsec, avoid=avoid
             )
 
@@ -621,17 +661,37 @@ class RouteService:
         if hop_index < 1 or hop_index >= len(current_path):
             return ({"error": "Invalid hop index"}, 400)
 
+        # Optional per-row edge types ("g" = gate) and stop row indices; a
+        # caller that sends neither gets a plain origin-to-destination JD path.
+        edge_codes = params.get("edges", "").split(",")
+        edges = [
+            "gate" if i < len(edge_codes) and edge_codes[i] == "g" else "jump"
+            for i in range(len(current_path))
+        ]
+        last = len(current_path) - 1
+        stops = sorted(
+            {0, last}
+            | {
+                int(x)
+                for x in params.get("stops", "").split(",")
+                if x.strip().isdigit() and int(x) <= last
+            }
+        )
+        if hop_index in stops:
+            return ({"error": "A stop cannot be swapped out"}, 400)
+
         sc = self.ship_classes[ship_class_label]
         jdc = max(0, min(5, jdc_level))
 
-        prefix = current_path[:hop_index]
         replaced_id = current_path[hop_index]
-        dest_id = current_path[-1]
+        leg_end = next(i for i in stops if i > hop_index)
+        dest_id = current_path[leg_end]
 
-        avoid = self.resolve_avoid_param(params, {alt_system_id, dest_id})
+        allowed = {alt_system_id} | {current_path[i] for i in stops}
+        avoid = self.resolve_avoid_param(params, allowed)
         excluded = {replaced_id} | avoid.excluded
         if avoid_lowsec:
-            excluded |= self.lowsec_exclusions({alt_system_id, dest_id})
+            excluded |= self.lowsec_exclusions(allowed)
 
         suffix_steps = find_route(
             origin_id=alt_system_id,
@@ -657,10 +717,18 @@ class RouteService:
         )
 
         if not suffix_steps:
-            return ({"error": "No route from alternative to destination"}, 200)
+            error = "No route from alternative to "
+            error += "destination" if leg_end == last else "the next stop"
+            return ({"error": error}, 200)
 
-        suffix_ids = [s.system_id for s in suffix_steps]
-        full_path = prefix + suffix_ids
+        # Only the rest of this leg is re-routed; later legs are kept as they were.
+        full_path = (
+            list(zip(current_path[:hop_index], edges[:hop_index]))
+            + [(s.system_id, s.edge_type or "jump") for s in suffix_steps]
+            + list(zip(current_path[leg_end + 1 :], edges[leg_end + 1 :]))
+        )
+        shift = hop_index + len(suffix_steps) - 1 - leg_end
+        new_stops = {i if i < hop_index else i + shift for i in stops}
 
         steps = _simulate_route(
             full_path,
@@ -671,6 +739,8 @@ class RouteService:
             danger_data,
             jfc_level=jfc_level,
         )
+        for i in new_stops:
+            steps[i].is_waypoint = True
 
         total_fuel = sum(s.fuel_cost for s in steps)
         total_wait = sum(s.wait_minutes for s in steps)
@@ -678,15 +748,19 @@ class RouteService:
         eff_range = get_effective_range(sc.base_range_ly, jdc)
         route_ids = {s.system_id for s in steps}
         alternatives: dict[str, list[dict]] = {}
+        # Keyed by row index: a system can appear in more than one leg.
         for idx in range(1, len(steps)):
+            if steps[idx].is_waypoint:
+                continue
             prev_id = steps[idx - 1].system_id
-            alternatives[str(steps[idx].system_id)] = self.find_alternatives(
+            alternatives[str(idx)] = self.find_alternatives(
                 prev_id, route_ids, eff_range, avoid_lowsec=avoid_lowsec, avoid=avoid
             )
 
         return {
             "steps": [s.to_dict() for s in steps],
-            "total_jumps": len(steps) - 1,
+            "total_jumps": sum(1 for s in steps if s.edge_type == "jump"),
+            "total_gate_hops": sum(1 for s in steps if s.edge_type == "gate"),
             "total_fuel": total_fuel,
             "total_wait_minutes": round(total_wait, 1),
             "alternatives": alternatives,

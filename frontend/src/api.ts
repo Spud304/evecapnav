@@ -28,8 +28,7 @@ export async function getMapData(): Promise<MapData> {
 
 export function planRouteSSE(
   params: {
-    origin_id: number;
-    destination_id: number;
+    waypoints: number[];
     ship_class: string;
     jdc_level: number;
     jfc_level: number;
@@ -55,8 +54,7 @@ export function planRouteSSE(
   },
 ): EventSource {
   const qs = new URLSearchParams({
-    origin_id: String(params.origin_id),
-    destination_id: String(params.destination_id),
+    waypoints: params.waypoints.join(','),
     ship_class: params.ship_class,
     jdc_level: String(params.jdc_level),
     jfc_level: String(params.jfc_level),
@@ -102,6 +100,10 @@ export function planRouteSSE(
 
 export async function swapHop(params: {
   path: number[];
+  /** Per-row edge code, 'g' for a gate jump, so the kept part of the route is not re-simulated as JDs. */
+  edges: string[];
+  /** Row indices of the stops; only the leg containing `hop` is re-routed. */
+  stops: number[];
   hop: number;
   alt_id: number;
   ship_class: string;
@@ -122,6 +124,8 @@ export async function swapHop(params: {
 }): Promise<RouteResult> {
   const qs = new URLSearchParams({
     path: params.path.join(','),
+    edges: params.edges.join(','),
+    stops: params.stops.join(','),
     hop: String(params.hop),
     alt_id: String(params.alt_id),
     ship_class: params.ship_class,

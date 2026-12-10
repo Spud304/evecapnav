@@ -71,6 +71,8 @@ export default function RoutePage() {
     try {
       const swapped = await swapHop({
         path,
+        edges: result.steps.map((s) => (s.edge_type === 'gate' ? 'g' : 'j')),
+        stops: result.steps.flatMap((s, i) => (s.is_waypoint ? [i] : [])),
         hop: hopIndex,
         alt_id: altSystemId,
         ...lastParamsRef.current,
@@ -102,13 +104,14 @@ export default function RoutePage() {
 
   function copyAsText() {
     if (!result) return;
-    const lines = activeSteps.map((s, i) =>
-      i === 0
+    const lines = activeSteps.map((s, i) => {
+      const stop = s.is_waypoint && i > 0 && i < activeSteps.length - 1 ? ' | STOP' : '';
+      return i === 0
         ? `${s.system_name} (${s.security.toFixed(1)}) ${s.sov_owner ? `[${s.sov_owner}]` : ''}`
-        : `→ ${s.system_name} (${s.security.toFixed(1)}) ${s.distance_ly} LY | Wait: ${formatTime(s.wait_minutes)} | Fatigue: ${formatTime(s.fatigue_after_minutes)} ${s.sov_owner ? `[${s.sov_owner}]` : ''}`,
-    );
+        : `→ ${s.system_name} (${s.security.toFixed(1)}) ${s.distance_ly} LY | Wait: ${formatTime(s.wait_minutes)} | Fatigue: ${formatTime(s.fatigue_after_minutes)}${stop} ${s.sov_owner ? `[${s.sov_owner}]` : ''}`;
+    });
     const breakdown = gateN > 0 ? ` (${jdN} JD + ${gateN} gate)` : '';
-    lines.push(`\nTotal: ${totalN} hops${breakdown}, ${activeFuel.toLocaleString()} fuel, ${formatTime(activeWait)} wait`);
+    lines.push(`\nTotal: ${totalN} jumps${breakdown}, ${activeFuel.toLocaleString()} fuel, ${formatTime(activeWait)} wait`);
     if (result.quiet_hours) {
       lines.push(`Quietest: ${hh(result.quiet_hours.start)}:00-${hh(result.quiet_hours.end)}:00 UTC`);
     }
@@ -144,7 +147,7 @@ export default function RoutePage() {
     <>
       <PageHeader
         title="Route planner"
-        count={hasRoute ? `${totalN} hops` : undefined}
+        count={hasRoute ? `${totalN} jumps` : undefined}
         actions={
           hasRoute ? (
             <>
@@ -192,7 +195,7 @@ export default function RoutePage() {
 
           {hasRoute && result && (
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line md:grid-cols-3 xl:grid-cols-6" data-testid="route.summary">
-              <Tile label="Total Hops" sub={`${jdN} JD${gateN ? ` + ${gateN} gate` : ''}`}>
+              <Tile label="Total Jumps" sub={`${jdN} JD${gateN ? ` + ${gateN} gate` : ''}`}>
                 <div className="stat-value mono text-title font-semibold">{totalN}</div>
               </Tile>
               <Tile label="Total LY" sub="jump-drive distance">

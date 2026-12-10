@@ -69,15 +69,15 @@ export default function RouteTable({
             </th>
             <th className="w-[60px] text-right">
               LY
-              <HeaderInfo text="Light-years jumped to reach this system from the previous one. Empty for the origin and gate hops (gate distance is informational only)." />
+              <HeaderInfo text="Light-years jumped to reach this system from the previous one. Empty for the origin and gate jumps (gate distance is informational only)." />
             </th>
             <th className="w-[68px] text-right">
               Wait
-              <HeaderInfo text="Time you wait at this system before the next hop. The two-tone bar splits the wait into red-timer cooldown (mandatory between JDs) and blue-timer fatigue decay (optional, only worth taking if it shortens the next jump's cooldown)." />
+              <HeaderInfo text="Time you wait at this system before the next jump. The two-tone bar splits the wait into red-timer cooldown (mandatory between JDs) and blue-timer fatigue decay (optional, only worth taking if it shortens the next jump's cooldown)." />
             </th>
             <th className="w-[80px] text-right">
               Fatigue
-              <HeaderInfo text="Jump fatigue accumulated AFTER this hop, including any wait-decay you took. Hard caps at 300 minutes. Decays 1 minute per real minute." />
+              <HeaderInfo text="Jump fatigue accumulated AFTER this jump, including any wait-decay you took. Hard caps at 300 minutes. Decays 1 minute per real minute." />
             </th>
             <th className="w-[64px] text-right">
               Kills/h
@@ -116,7 +116,8 @@ export default function RouteTable({
             }
 
             const z = zkill?.[step.system_id];
-            const alts = alternatives?.[String(step.system_id)] || [];
+            const alts = alternatives?.[String(i)] || [];
+            const isStop = Boolean(step.is_waypoint) && i > 0 && i < steps.length - 1;
             const isExpanded = expandedHop === i;
             const band = secBand(step.security);
 
@@ -153,6 +154,7 @@ export default function RouteTable({
                       <span className="max-w-[180px] truncate" title={step.system_name}>
                         {step.system_name}
                       </span>
+                      {isStop && <Badge tone="accent" testId="route.stop-badge">Stop</Badge>}
                       {step.edge_type === 'gate' && <Badge tone="info">Gate</Badge>}
                       {step.gate_count === 1 && <Badge tone="warn">Dead End</Badge>}
                     </div>

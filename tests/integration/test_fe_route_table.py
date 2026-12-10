@@ -312,7 +312,7 @@ def test_gate_pill_renders_when_route_takes_gate_hop(
     page: Page, base_url: str, reseed
 ) -> None:
     """With JDC=0 (Carrier range 3.5 LY < every jump edge), the only way to
-    reach Dest is via stargate hops. Enabling gate_mode=all should produce a
+    reach Dest is via stargate jumps. Enabling gate_mode=all should produce a
     route through the Origin-Danger-Dest gate triangle, with Gate pills on
     each non-origin row."""
     reseed("empty")

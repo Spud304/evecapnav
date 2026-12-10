@@ -18,6 +18,8 @@ export interface RouteStep {
   hourly_jumps?: number[]; // 24 floats, UTC index 0=00:00, weekly mean
   wait_cooldown_minutes?: number;
   wait_decay_minutes?: number;
+  /** A system the user asked to visit: origin, destination, or a stop between. */
+  is_waypoint?: boolean;
 }
 
 export interface OptimizedRoute {
@@ -57,6 +59,7 @@ export interface RouteResult {
   zkill?: Record<number, ZkillSystemStats>;
   quiet_hours?: { start: number; end: number };
   quiet_jumps?: { start: number; end: number; hourly: number[] };
+  /** Keyed by row index in `steps`. */
   alternatives?: Record<string, AlternativeSystem[]>;
   risk_score?: number;
   risk_breakdown?: {

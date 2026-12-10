@@ -6,8 +6,21 @@ import { planRouteSSE } from '../../api';
 import { loadPrefs, savePrefs, clearPrefs } from '../../utils/persistence';
 import { encodeAvoid, parseFatigueInput, formatTime } from './format';
 import type { AvoidEntry, RouteResult } from '../../types';
-import { Button, Checkbox, Field, Input, Mono, Panel, Select } from '../../components/ui';
+import { Button, Checkbox, Field, Input, Mono, NumberInput, Panel, Select } from '../../components/ui';
 import { NO_SPINNER } from '../../lib/styles';
+
+const DEFAULT_GATE_COST = 5;
+const MAX_STOPS = 12;
+
+/** One row of the stop list. `key` is stable across reorders so each row keeps its typed text. */
+interface Stop {
+  key: number;
+  id: number | null;
+  name: string;
+}
+
+let stopKeySeq = 0;
+const newStop = (id: number | null = null, name = ''): Stop => ({ key: stopKeySeq++, id, name });
 
 const DEFAULT_WEIGHTS = {
   base_system_cost: 200,
@@ -71,6 +84,7 @@ function WeightRow({
   label,
   value,
   onChange,
+  fallback,
   min,
   max,
   step,
@@ -78,6 +92,7 @@ function WeightRow({
   label: string;
   value: number;
   onChange: (v: number) => void;
+  fallback: number;
   min?: number;
   max?: number;
   step?: number;
@@ -85,10 +100,10 @@ function WeightRow({
   return (
     <label className="flex items-center justify-between gap-2 text-ui">
       <span>{label}</span>
-      <Input
-        type="number"
+      <NumberInput
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onValueChange={onChange}
+        fallback={fallback}
         min={min}
         max={max}
         step={step}
@@ -103,10 +118,16 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
   // both accept the resolved name as a defaultValue so the displayed text
   // round-trips correctly.
   const initialPrefs = loadPrefs();
-  const [originId, setOriginId] = useState<number | null>(initialPrefs.originId ?? null);
-  const [originName] = useState(initialPrefs.originName ?? '');
-  const [destId, setDestId] = useState<number | null>(initialPrefs.destId ?? null);
-  const [destName] = useState(initialPrefs.destName ?? '');
+  const [stops, setStops] = useState<Stop[]>(() => {
+    const saved =
+      Array.isArray(initialPrefs.stops) && initialPrefs.stops.length >= 2
+        ? initialPrefs.stops
+        : [
+            { id: initialPrefs.originId ?? null, name: initialPrefs.originName ?? '' },
+            { id: initialPrefs.destId ?? null, name: initialPrefs.destName ?? '' },
+          ];
+    return saved.map((s) => newStop(s.id ?? null, s.name ?? ''));
+  });
   const [shipClass, setShipClass] = useState(initialPrefs.shipClass ?? '');
   const [shipName, setShipName] = useState(initialPrefs.shipName ?? '');
   const [jdc, setJdc] = useState(initialPrefs.jdc ?? 5);
@@ -132,7 +153,9 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
   const [gateMode, setGateMode] = useState<'off' | 'interregional' | 'all'>(
     initialPrefs.gateMode ?? 'off',
   );
-  const [gateEquivalentJumps, setGateEquivalentJumps] = useState(5);
+  const [gateEquivalentJumps, setGateEquivalentJumps] = useState(
+    initialPrefs.gateEquivalentJumps ?? DEFAULT_GATE_COST,
+  );
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [baseSystemCost, setBaseSystemCost] = useState(DEFAULT_WEIGHTS.base_system_cost);
   const [distanceExponent, setDistanceExponent] = useState(DEFAULT_WEIGHTS.distance_exponent);
@@ -145,9 +168,16 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
     initialPrefs.waitWeight ?? DEFAULT_WEIGHTS.wait_weight,
   );
 
-  // Cache the resolved origin/dest names so we can re-persist them as they change.
-  const originNameRef = useRef(initialPrefs.originName ?? '');
-  const destNameRef = useRef(initialPrefs.destName ?? '');
+  const stopLabel = (i: number) =>
+    i === 0 ? 'Origin' : i === stops.length - 1 ? 'Destination' : `Stop ${i}`;
+
+  function moveStop(i: number, by: -1 | 1) {
+    setStops((prev) => {
+      const next = [...prev];
+      [next[i], next[i + by]] = [next[i + by], next[i]];
+      return next;
+    });
+  }
 
   function handleShipPick(ship: { type_name: string; class_label: string }) {
     setShipName(ship.type_name);
@@ -160,10 +190,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
   useEffect(() => {
     const handle = setTimeout(() => {
       savePrefs({
-        originId: originId ?? undefined,
-        originName: originNameRef.current || undefined,
-        destId: destId ?? undefined,
-        destName: destNameRef.current || undefined,
+        stops: stops.map(({ id, name }) => ({ id, name })),
         shipName: shipName || undefined,
         shipClass: shipClass || undefined,
         jdc,
@@ -172,18 +199,17 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
         initialFatigue: fatigue,
         mode,
         gateMode,
+        gateEquivalentJumps,
         avoidLowsec,
         avoid,
         waitWeight,
       });
     }, 500);
     return () => clearTimeout(handle);
-  }, [originId, destId, shipName, shipClass, jdc, jfc, jfSkill, fatigue, mode, gateMode, avoidLowsec, avoid, waitWeight]);
+  }, [stops, shipName, shipClass, jdc, jfc, jfSkill, fatigue, mode, gateMode, gateEquivalentJumps, avoidLowsec, avoid, waitWeight]);
 
   function handleResetAll() {
     clearPrefs();
-    setOriginId(null);
-    setDestId(null);
     setShipClass('');
     setShipName('');
     setJdc(5);
@@ -192,6 +218,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
     setFatigue(0);
     setMode('safe');
     setGateMode('off');
+    setGateEquivalentJumps(DEFAULT_GATE_COST);
     setAvoid([]);
     setAvoidLowsec(false);
     setWaitWeight(DEFAULT_WEIGHTS.wait_weight);
@@ -208,8 +235,19 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
   }
 
   function handlePlan() {
-    if (!originId || !destId) {
+    if (!stops[0].id || !stops[stops.length - 1].id) {
       onError('Please select both origin and destination systems.');
+      return;
+    }
+    const emptyStop = stops.findIndex((s) => !s.id);
+    if (emptyStop !== -1) {
+      onError(`${stopLabel(emptyStop)} has no system selected. Pick one from the list or remove the stop.`);
+      return;
+    }
+    const waypoints = stops.map((s) => s.id as number);
+    const repeat = waypoints.findIndex((id, i) => i > 0 && id === waypoints[i - 1]);
+    if (repeat !== -1) {
+      onError(`${stopLabel(repeat)} is the same system as the stop before it.`);
       return;
     }
     if (!shipClass) {
@@ -227,8 +265,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
     onProgress('Connecting...');
 
     const params = {
-      origin_id: originId,
-      destination_id: destId,
+      waypoints,
       ship_class: shipClass,
       jdc_level: jdc,
       jfc_level: jfc,
@@ -256,25 +293,27 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
           setLoading(false);
           if (result.error && !result.steps?.length) {
             const isNoRoute = /no route/i.test(result.error);
+            // Multi-stop routes name the failed leg: "No route found from A to B".
+            const base = result.error.replace(/\.$/, '');
             if (isNoRoute && avoid.some((a) => a.weight === 'hard')) {
               onError(
-                'No route found with the “Never” avoid entries in place. Try a jump weight instead of Never, or remove one.',
+                `${base} with the “Never” avoid entries in place. Try a jump weight instead of Never, or remove one.`,
               );
             } else if (isNoRoute && avoidLowsec) {
               onError(
-                'No route found with low-sec avoidance on. Try allowing low-sec systems, enabling stargate hops, or a longer-range ship class.',
+                `${base} with low-sec avoidance on. Try allowing low-sec systems, enabling stargate jumps, or a longer-range ship class.`,
               );
             } else if (isNoRoute && gateMode === 'off') {
               onError(
-                'No route found at this ship’s jump range. Try enabling stargate hops, or use a longer-range ship class.',
+                `${base} at this ship’s jump range. Try enabling stargate jumps, or use a longer-range ship class.`,
               );
             } else if (isNoRoute && gateMode === 'interregional') {
               onError(
-                'No route found. Try "All null/low gates" mode, or check that the SDE has stargate data (backend log: "Gate graph: 0 directed edges" means the SDE is missing).',
+                `${base}. Try "All null/low gates" mode, or check that the SDE has stargate data (backend log: "Gate graph: 0 directed edges" means the SDE is missing).`,
               );
             } else if (isNoRoute) {
               onError(
-                'No route found. Origin and destination may not be connected via stargates — verify both are in null/low sec.',
+                `${base}. The systems may not be connected via stargates — verify they are all in null/low sec.`,
               );
             } else {
               onError(result.error);
@@ -324,24 +363,76 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
 
   return (
     <Panel title="Route parameters" testId="route.params" bodyClassName="flex flex-col gap-3">
-      <SystemSearch
-        label="Origin"
-        defaultValue={originName}
-        onSelect={(id, name) => {
-          setOriginId(id);
-          originNameRef.current = name;
-          onSystemFocus?.(id);
-        }}
-      />
-      <SystemSearch
-        label="Destination"
-        defaultValue={destName}
-        onSelect={(id, name) => {
-          setDestId(id);
-          destNameRef.current = name;
-          onSystemFocus?.(id);
-        }}
-      />
+      <div className="flex flex-col gap-2" data-testid="route.stops">
+        {stops.map((stop, i) => {
+          const middle = i > 0 && i < stops.length - 1;
+          const iconBtn = 'h-7 w-6 rounded border border-line text-muted hover:border-muted hover:text-fg disabled:opacity-30 disabled:hover:border-line disabled:hover:text-muted';
+          return (
+            <div key={stop.key} className="flex items-end gap-1" data-testid={`route.stop.${i}`}>
+              <SystemSearch
+                label={stopLabel(i)}
+                testId={i === 0 ? 'search.origin' : middle ? `search.stop.${i}` : 'search.destination'}
+                className="min-w-0 flex-1"
+                defaultValue={stop.name}
+                onSelect={(id, name) => {
+                  setStops((prev) => prev.map((s) => (s.key === stop.key ? { ...s, id, name } : s)));
+                  onSystemFocus?.(id);
+                }}
+              />
+              {stops.length > 2 && (
+                <>
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    disabled={i === 0}
+                    onClick={() => moveStop(i, -1)}
+                    aria-label={`Move ${stopLabel(i)} up`}
+                    title="visit earlier"
+                    data-testid={`route.stop-up.${i}`}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    disabled={i === stops.length - 1}
+                    onClick={() => moveStop(i, 1)}
+                    aria-label={`Move ${stopLabel(i)} down`}
+                    title="visit later"
+                    data-testid={`route.stop-down.${i}`}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    onClick={() => setStops((prev) => prev.filter((s) => s.key !== stop.key))}
+                    aria-label={`Remove ${stopLabel(i)}`}
+                    title="remove this stop"
+                    data-testid={`route.stop-remove.${i}`}
+                  >
+                    ×
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            className="-ml-2.5"
+            disabled={stops.length >= MAX_STOPS}
+            onClick={() => setStops((prev) => [...prev, newStop()])}
+            data-testid="route.add-stop"
+          >
+            + Add stop
+          </Button>
+          {stops.length > 2 && (
+            <span className="text-label text-muted">Stops are visited in this order.</span>
+          )}
+        </div>
+      </div>
       <ShipPicker value={shipName} jdcLevel={jdc} onSelect={handleShipPick} />
       <Field label="Routing mode">
         <Select
@@ -422,7 +513,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
 
       <AvoidPicker value={avoid} onChange={setAvoid} />
 
-      <Field label="Low-sec systems" hint="Route through null-sec only. Origin and destination are always allowed.">
+      <Field label="Low-sec systems" hint="Route through null-sec only. Every stop on your list is always allowed.">
         <label className="flex cursor-pointer items-center gap-2 py-1 text-ui">
           <Checkbox
             checked={avoidLowsec}
@@ -433,7 +524,7 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
         </label>
       </Field>
 
-      <Field label="Stargate hops">
+      <Field label="Stargate jumps">
         <Select
           value={gateMode}
           onChange={(e) => setGateMode(e.target.value as 'off' | 'interregional' | 'all')}
@@ -446,10 +537,10 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
       </Field>
       {gateMode !== 'off' && (
         <Field label="Gate cost (= N jumps)" hint="Take gate when it saves ≥ this many jumps.">
-          <Input
-            type="number"
+          <NumberInput
             value={gateEquivalentJumps}
-            onChange={(e) => setGateEquivalentJumps(Number(e.target.value))}
+            onValueChange={setGateEquivalentJumps}
+            fallback={DEFAULT_GATE_COST}
             min={0}
             step={0.5}
             className={`mono ${NO_SPINNER}`}
@@ -498,17 +589,17 @@ export default function RouteControls({ onResult, onError, onProgress, onSystemF
           </button>
           {showAdvanced && (
             <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
-              <WeightRow label="Base system cost" value={baseSystemCost} onChange={setBaseSystemCost} min={0} />
-              <WeightRow label="Distance exponent" value={distanceExponent} onChange={setDistanceExponent} min={1} max={3} step={0.1} />
-              <WeightRow label="Danger weight" value={dangerWeight} onChange={setDangerWeight} min={0} />
-              <WeightRow label="Jumps weight" value={jumpsWeight} onChange={setJumpsWeight} min={0} />
-              <WeightRow label="Activity weight" value={activityWeight} onChange={setActivityWeight} min={0} />
-              <WeightRow label="Wait weight (override)" value={waitWeight} onChange={setWaitWeight} min={0} step={0.05} />
+              <WeightRow label="Base system cost" value={baseSystemCost} fallback={DEFAULT_WEIGHTS.base_system_cost} onChange={setBaseSystemCost} min={0} />
+              <WeightRow label="Distance exponent" value={distanceExponent} fallback={DEFAULT_WEIGHTS.distance_exponent} onChange={setDistanceExponent} min={1} max={3} step={0.1} />
+              <WeightRow label="Danger weight" value={dangerWeight} fallback={DEFAULT_WEIGHTS.danger_weight} onChange={setDangerWeight} min={0} />
+              <WeightRow label="Jumps weight" value={jumpsWeight} fallback={DEFAULT_WEIGHTS.jumps_weight} onChange={setJumpsWeight} min={0} />
+              <WeightRow label="Activity weight" value={activityWeight} fallback={DEFAULT_WEIGHTS.activity_weight} onChange={setActivityWeight} min={0} />
+              <WeightRow label="Wait weight (override)" value={waitWeight} fallback={DEFAULT_WEIGHTS.wait_weight} onChange={setWaitWeight} min={0} step={0.05} />
               {mode === 'safe' && (
-                <WeightRow label="Dead-end penalty" value={deadEndPenalty} onChange={setDeadEndPenalty} min={0} />
+                <WeightRow label="Dead-end penalty" value={deadEndPenalty} fallback={DEFAULT_WEIGHTS.dead_end_penalty} onChange={setDeadEndPenalty} min={0} />
               )}
               {mode === 'pos' && (
-                <WeightRow label="Moon bonus" value={posMoonBonus} onChange={setPosMoonBonus} min={0} />
+                <WeightRow label="Moon bonus" value={posMoonBonus} fallback={DEFAULT_WEIGHTS.pos_moon_bonus} onChange={setPosMoonBonus} min={0} />
               )}
             </div>
           )}

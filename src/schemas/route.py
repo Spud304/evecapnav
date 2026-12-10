@@ -34,6 +34,8 @@ class RouteStep:
     # Frontend renders these as a two-tone bar inside the Wait cell.
     wait_cooldown_minutes: float = 0.0
     wait_decay_minutes: float = 0.0
+    # A system the user asked to visit (origin, destination, or a stop between).
+    is_waypoint: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)

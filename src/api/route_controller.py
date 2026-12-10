@@ -33,9 +33,20 @@ def plan_route():
         gate_mode = "off"
     avoid_lowsec = request.args.get("avoid_lowsec", "0").lower() in ("1", "true")
 
+    # `waypoints` is the ordered stop list; origin_id + destination_id is the
+    # two-stop form of the same thing.
+    raw_waypoints = request.args.get("waypoints", "")
+    if raw_waypoints:
+        waypoints = [int(x) for x in raw_waypoints.split(",") if x.strip().isdigit()]
+    else:
+        ends = (
+            request.args.get("origin_id", type=int),
+            request.args.get("destination_id", type=int),
+        )
+        waypoints = [x for x in ends if x]
+
     params = {
-        "origin_id": request.args.get("origin_id", type=int),
-        "dest_id": request.args.get("destination_id", type=int),
+        "waypoints": waypoints,
         "ship_class": request.args.get("ship_class", ""),
         "jdc_level": request.args.get("jdc_level", 5, type=int),
         "initial_fatigue": request.args.get("initial_fatigue", 0.0, type=float),
@@ -97,6 +108,8 @@ def swap_hop():
         "path": request.args.get("path", ""),
         "hop": request.args.get("hop", type=int),
         "alt_id": request.args.get("alt_id", type=int),
+        "edges": request.args.get("edges", ""),
+        "stops": request.args.get("stops", ""),
         "ship_class": request.args.get("ship_class", ""),
         "jdc_level": request.args.get("jdc_level", 5, type=int),
         "jfc_level": request.args.get("jfc_level", 0, type=int),

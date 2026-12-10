@@ -118,6 +118,49 @@ def test_gate_mode_reveals_gate_cost_input(page: Page, base_url: str) -> None:
     expect(page.get_by_text("Gate cost (= N jumps)")).to_have_count(0)
 
 
+def test_gate_cost_can_be_cleared_and_retyped(page: Page, base_url: str) -> None:
+    """Backspacing to empty must leave the field empty (default shown as a
+    placeholder), not snap back to 0."""
+    page.goto(base_url)
+    set_gate_mode(page, "all")
+    cost = page.get_by_test_id("route.gate-cost")
+    expect(cost).to_have_value("5")
+    cost.click()
+    cost.press("End")
+    cost.press("Backspace")
+    expect(cost).to_have_value("")
+    expect(cost).to_have_attribute("placeholder", "5")
+    cost.type("12")
+    expect(cost).to_have_value("12")
+
+
+def test_empty_gate_cost_sends_the_default(page: Page, base_url: str, reseed) -> None:
+    reseed("empty")
+    page.goto(base_url)
+    select_system(page, "Origin", "ItgOrigin")
+    select_system(page, "Destination", "ItgDest")
+    set_gate_mode(page, "all")
+    page.get_by_test_id("route.gate-cost").fill("")
+    with page.expect_request("**/api/route?**") as info:
+        plan_route(page)
+    assert "gate_equivalent_jumps=5" in info.value.url, info.value.url
+
+
+def test_advanced_weight_can_be_cleared_and_retyped(page: Page, base_url: str) -> None:
+    page.goto(base_url)
+    open_advanced_weights(page)
+    danger = (
+        page.get_by_text("Danger weight", exact=True).locator("..").locator("input")
+    )
+    danger.click()
+    for _ in range(3):
+        danger.press("Backspace")
+    expect(danger).to_have_value("")
+    expect(danger).to_have_attribute("placeholder", "600")
+    danger.type("45")
+    expect(danger).to_have_value("45")
+
+
 def test_reset_weights_restores_defaults(page: Page, base_url: str, reseed) -> None:
     reseed("empty")
     page.goto(base_url)
@@ -164,7 +207,7 @@ def test_initial_fatigue_invalid_input_blocks_plan(
     # planRouteSSE call never fires. The integration assertion is that the
     # validation hint stays visible (no plan-success summary card appears).
     page.get_by_role("button", name="Plan Route").click()
-    expect(page.get_by_text("Total Hops", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Total Jumps", exact=True)).to_have_count(0)
 
 
 def test_route_preference_slider_renders_tick_marks(page: Page, base_url: str) -> None:

@@ -11,6 +11,9 @@ import type { AvoidEntry } from '../types';
 const KEY = 'evecapnav.prefs';
 
 export interface RoutePrefs {
+  /** Ordered systems to visit; first is the origin, last the destination. */
+  stops?: { id: number | null; name: string }[];
+  // Pre-stop-list prefs, read once to seed `stops`.
   originId?: number;
   originName?: string;
   destId?: number;
@@ -23,6 +26,7 @@ export interface RoutePrefs {
   initialFatigue?: number;
   mode?: 'safe' | 'direct' | 'pos';
   gateMode?: 'off' | 'interregional' | 'all';
+  gateEquivalentJumps?: number;
   avoidLowsec?: boolean;
   avoid?: AvoidEntry[];
   waitWeight?: number;
