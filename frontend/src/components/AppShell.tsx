@@ -11,7 +11,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-10 items-center gap-3 border-b border-line bg-panel px-3">
-        <h1 className="text-title font-semibold tracking-tight">EVE CapNav</h1>
+        <h1 className="flex items-center gap-2 text-title font-semibold tracking-tight">
+          <img src={`/favicon-${theme}.svg`} alt="" className="h-5 w-5" />
+          EVE CapNav
+        </h1>
         <div className="ml-auto flex items-center gap-3 text-muted">
           <button
             type="button"
