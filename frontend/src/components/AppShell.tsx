@@ -12,7 +12,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-full flex-col">
       <header className="flex h-10 items-center gap-3 border-b border-line bg-panel px-3">
         <h1 className="text-title font-semibold tracking-tight">EVE CapNav</h1>
-        <span className="text-ui text-muted">capital jump routing for null &amp; lowsec</span>
         <div className="ml-auto flex items-center gap-3 text-muted">
           <button
             type="button"

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { searchAvoid } from '../../api';
 import type { AvoidEntry, AvoidKind, AvoidSearchResult } from '../../types';
-import { Badge, Checkbox, Field, Input, NumberInput, type Tone } from '../../components/ui';
+import { Badge, Checkbox, Input, NumberInput, type Tone } from '../../components/ui';
 import { NO_SPINNER } from '../../lib/styles';
 
 const KIND_LABEL: Record<AvoidKind, string> = { s: 'Sys', c: 'Const', r: 'Region', a: 'Alliance' };
@@ -61,38 +61,52 @@ export default function AvoidPicker({ value, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState(false);
+  const generation = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('click', handler);
-    return () => document.removeEventListener('click', handler);
+  function cancelSearch() {
+    generation.current++;
+    clearTimeout(timerRef.current);
+  }
+
+  const dismiss = useCallback(() => {
+    cancelSearch();
+    setOpen(false);
   }, []);
 
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) dismiss();
+    };
+    document.addEventListener('click', handler);
+    return () => {
+      cancelSearch();
+      document.removeEventListener('click', handler);
+    };
+  }, [dismiss]);
+
   /** A failed search shows in the dropdown instead of looking like no matches. */
-  async function fetchMatches(text: string): Promise<AvoidSearchResult[]> {
+  async function fetchMatches(text: string, id: number): Promise<AvoidSearchResult[]> {
     try {
       const data = await searchAvoid(text);
-      setFailed(false);
+      if (generation.current === id) setFailed(false);
       return data;
     } catch {
-      setFailed(true);
+      if (generation.current === id) setFailed(true);
       return [];
     }
   }
 
   function handleInput(text: string) {
     setQuery(text);
-    clearTimeout(timerRef.current);
-    if (text.trim().length < 2) {
-      setOpen(false);
-      return;
-    }
+    dismiss();
+    if (text.trim().length < 2) return;
+    const id = generation.current;
     timerRef.current = setTimeout(async () => {
-      setResults(await fetchMatches(text.trim()));
+      const rows = await fetchMatches(text.trim(), id);
+      if (generation.current !== id) return;
+      setResults(rows);
       setActive(0);
       setOpen(true);
     }, 250);
@@ -100,7 +114,7 @@ export default function AvoidPicker({ value, onChange }: Props) {
 
   async function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') {
-      setOpen(false);
+      dismiss();
     } else if (e.key === 'ArrowDown' && open) {
       e.preventDefault();
       setActive((i) => Math.min(i + 1, results.length - 1));
@@ -114,7 +128,9 @@ export default function AvoidPicker({ value, onChange }: Props) {
       // Enter can beat the debounce; fetch now rather than adding a stale row.
       const pending = !open;
       clearTimeout(timerRef.current);
-      const rows = pending ? await fetchMatches(text) : results;
+      const id = ++generation.current;
+      const rows = pending ? await fetchMatches(text, id) : results;
+      if (id !== generation.current) return;
       const pick = rows[pending ? 0 : active];
       if (pick) {
         add(pick);
@@ -127,7 +143,7 @@ export default function AvoidPicker({ value, onChange }: Props) {
 
   function add(r: AvoidSearchResult) {
     setQuery('');
-    setOpen(false);
+    dismiss();
     if (value.some((e) => keyOf(e) === keyOf(r))) return;
     onChange([...value, { type: r.type, id: r.id, name: r.name, weight: DEFAULT_WEIGHT[r.type] }]);
   }
@@ -140,10 +156,10 @@ export default function AvoidPicker({ value, onChange }: Props) {
 
   return (
     <div ref={wrapRef}>
-      <Field
-        label="Avoid"
-        hint="Enter adds the top match. The number is how many extra jumps a detour around it is worth. Every stop on your list is always allowed."
-      >
+      <details className="my-1 text-label text-muted">
+        <summary className="cursor-pointer text-accent" data-testid="avoid.help">How weights work</summary>
+        Set the number of extra jumps a detour is worth. Never excludes matches regardless of detour length.
+      </details>
         {value.length > 0 && (
           <ul className="mb-1 flex flex-col gap-1" data-testid="avoid.list">
             {value.map((e) => (
@@ -168,7 +184,7 @@ export default function AvoidPicker({ value, onChange }: Props) {
                     onChange={(ev) => setWeight(keyOf(e), ev.target.checked ? 'hard' : FALLBACK_WEIGHT)}
                     data-testid={`avoid.never.${keyOf(e)}`}
                   />
-                  never
+                  Never
                 </label>
                 <button
                   type="button"
@@ -224,7 +240,7 @@ export default function AvoidPicker({ value, onChange }: Props) {
           </div>
         )}
         </div>
-      </Field>
+
     </div>
   );
 }

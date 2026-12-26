@@ -41,7 +41,7 @@ def test_only_one_hop_can_be_expanded_at_a_time(
     """The FE tracks expandedHop as a single index — opening hop 2 should
     automatically close hop 1's panel."""
     reseed("kills_on_danger")  # forces safe path with 3 mid hops
-    _plan(page, base_url)
+    _plan(page, base_url, mode="safe")
     # Route is Origin / SafeA / SafeB / Dest. SafeB row (index 2) should also
     # have alternatives — its prev system is SafeA.
     if route_data_rows(page).count() < 4:

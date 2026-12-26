@@ -57,7 +57,7 @@ def test_plans_through_every_stop_in_order(page: Page, base_url: str, reseed) ->
     ).to_be_visible()
     # A stop cannot be swapped out, so it gets no alternatives toggle.
     expect(page.get_by_test_id("route.alts-toggle.2")).to_have_count(0)
-    expect(page.get_by_test_id("page.count")).to_have_text("4 jumps")
+    expect(page.get_by_test_id("page.count")).to_have_text("4")
 
 
 def test_swap_only_reroutes_its_own_leg(page: Page, base_url: str, reseed) -> None:
@@ -93,7 +93,6 @@ def test_reorder_remove_and_persist(page: Page, base_url: str) -> None:
     expect(page.get_by_test_id("route.stop-up.0")).to_be_disabled()
     expect(page.get_by_test_id("route.stop-down.2")).to_be_disabled()
 
-    page.wait_for_timeout(800)  # debounced prefs save is 500 ms
     page.reload()
     assert _stop_values(page) == ["ItgOrigin", "ItgSafeA", "ItgDest"]
 
@@ -120,9 +119,8 @@ def test_prefs_saved_before_the_stop_list_still_load(page: Page, base_url: str) 
         "destId": DEST_ID,
         "destName": "ItgDest",
     }
-    page.goto(base_url)
-    page.evaluate(
+    page.add_init_script(
         f"localStorage.setItem('evecapnav.prefs', {json.dumps(json.dumps(old))})"
     )
-    page.reload()
+    page.goto(base_url)
     assert _stop_values(page) == ["ItgOrigin", "ItgDest"]

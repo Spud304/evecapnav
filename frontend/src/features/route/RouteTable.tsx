@@ -12,6 +12,7 @@ interface Props {
   alternatives?: Record<string, AlternativeSystem[]>;
   /** Routing mode — drives whether the Moons column is shown. */
   mode?: 'safe' | 'direct' | 'pos';
+  onFocusSystem: (id: number) => void;
   onSwap?: (hopIndex: number, altSystemId: number) => void;
 }
 
@@ -45,6 +46,7 @@ export default function RouteTable({
   zkill,
   alternatives,
   mode = 'safe',
+  onFocusSystem,
   onSwap,
 }: Props) {
   const [selectedStep, setSelectedStep] = useState<RouteStep | null>(null);
@@ -55,11 +57,11 @@ export default function RouteTable({
 
   return (
     <>
-      <Table hover>
+      <Table hover className="[&_table_td]:px-1.5 [&_table_th]:px-1.5">
         <thead>
           <tr>
             <th className="w-[42px]">#</th>
-            <th>
+            <th className="min-w-32">
               System
               <HeaderInfo text="System name. Color-band pill on the right of the row shows alliance / faction sov holder; the colored stripe at the row's left edge encodes the same alliance." />
             </th>
@@ -83,7 +85,7 @@ export default function RouteTable({
               Kills/h
               <HeaderInfo text="Ship kills in this system over the most recent hour, from ESI. Updates hourly. Rows tint amber at 4+ and red at 11+ to flag active hunting." />
             </th>
-            <th className="w-[220px] text-right">
+            <th className="w-[190px] text-right">
               Hour-of-day · weekly avg (UTC)
               <HeaderInfo text="Per-hour jump traffic profile, AVERAGED OVER THE PAST 7 DAYS. Each bar = one UTC hour, height = mean ship_jumps that hour. Peak / Quiet labels under the bars show the busiest and quietest hour; the amber outlined bar is the current UTC hour." />
             </th>
@@ -97,7 +99,7 @@ export default function RouteTable({
               Threat
               <HeaderInfo text="Recent PVP activity from zKillboard. Active PVPers is the rolling count of distinct attackers; Gang % is the fraction of recorded kills with 2+ attackers (gang vs solo). Click the cell for the full breakdown including 24-hour activity histogram." />
             </th>
-            <th className="w-[170px] text-right">
+            <th className="w-[145px] text-right">
               Safe AU
               <HeaderInfo text="Distance in AU between the safest pair of celestials in this system — bigger = better mid-warp safe spot. The 'warp X-Y' line names the two planets to bookmark, and 'near Z' is the nearest probe-able reference." />
             </th>
@@ -150,17 +152,20 @@ export default function RouteTable({
                     )}
                   </td>
                   <td>
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <span className="max-w-[180px] truncate" title={step.system_name}>
+                    <div className="flex flex-wrap items-center gap-1 font-semibold">
+                      <button className="max-w-[180px] break-words text-left hover:text-accent hover:underline"
+                        title={'Focus map on ' + step.system_name}
+                        data-testid={'route.focus.' + i}
+                        onClick={() => onFocusSystem(step.system_id)}>
                         {step.system_name}
-                      </span>
+                      </button>
                       {isStop && <Badge tone="accent" testId="route.stop-badge">Stop</Badge>}
                       {step.edge_type === 'gate' && <Badge tone="info">Gate</Badge>}
                       {step.gate_count === 1 && <Badge tone="warn">Dead End</Badge>}
                     </div>
                     {step.sov_owner && (
                       <div
-                        className="max-w-[240px] truncate text-label text-muted"
+                        className="max-w-[155px] truncate text-label text-muted"
                         title={step.sov_owner}
                         data-testid="sov-owner"
                       >
@@ -177,7 +182,7 @@ export default function RouteTable({
                     </Badge>
                   </td>
                   <td className="text-right">
-                    <Mono>{step.distance_ly > 0 ? step.distance_ly.toFixed(2) : '—'}</Mono>
+                    <Mono>{step.edge_type === 'jump' && step.distance_ly > 0 ? step.distance_ly.toFixed(2) : '—'}</Mono>
                   </td>
                   <td
                     className="text-right"
@@ -273,7 +278,7 @@ export default function RouteTable({
                     {/* Fixed-width inner block: max-width on a td is ignored
                         in auto table layout, so `truncate` on the spans only
                         works with a real width constraint here. */}
-                    <div className="ml-auto w-[170px]">
+                    <div className="ml-auto w-[145px]">
                       <Mono className="font-semibold">
                         <span style={{ color: safeColor(step.safe_spot_au) }}>{step.safe_spot_au.toFixed(1)}</span>
                       </Mono>

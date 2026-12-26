@@ -106,12 +106,12 @@ def test_safe_au_subtext_renders_warp_and_nearest(
 
 
 def test_moons_column_hidden_in_safe_mode(page: Page, base_url: str, reseed) -> None:
-    """In safe (default) routing mode the Moons column is hidden — pilots
+    """In safe routing mode the Moons column is hidden — pilots
     don't care about moon count unless they're POS-hopping."""
     from playwright.sync_api import expect
 
     reseed("empty")
-    plan_origin_to_dest(page, base_url)
+    plan_origin_to_dest(page, base_url, mode="safe")
     expect(page.get_by_role("columnheader", name="Moons")).to_have_count(0)
 
 
@@ -294,7 +294,7 @@ def test_dead_end_pill_renders_on_one_gate_system(
     """Route via Safe branch puts ItgSafeA (gate_count=1) on the route, which
     should render the 'Dead End' pill in the System column."""
     reseed("kills_on_danger")  # forces safe path at default danger_weight
-    plan_origin_to_dest(page, base_url)
+    plan_origin_to_dest(page, base_url, mode="safe")
     safe_a_row = route_data_rows(page).filter(has_text="ItgSafeA").first
     expect(safe_a_row.get_by_text("Dead End", exact=True)).to_be_visible()
 

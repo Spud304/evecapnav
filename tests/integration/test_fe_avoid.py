@@ -39,8 +39,8 @@ def test_custom_weight_is_sent_and_persists(page: Page, base_url: str) -> None:
     add_avoid(page, "TestReg", REGION_KEY)
     weight = page.get_by_test_id(f"avoid.weight.{REGION_KEY}")
     weight.fill("7.5")
-    page.wait_for_timeout(800)  # debounced prefs save is 500 ms
     page.reload()
+    page.get_by_test_id("avoid.toggle").click()
     expect(page.get_by_test_id(f"avoid.weight.{REGION_KEY}")).to_have_value("7.5")
 
 
@@ -55,8 +55,8 @@ def test_cleared_weight_stays_empty_and_uses_the_default(
     weight.blur()
     expect(weight).to_have_value("")
     expect(weight).to_have_attribute("placeholder", "5")
-    page.wait_for_timeout(800)  # debounced prefs save is 500 ms
     page.reload()
+    page.get_by_test_id("avoid.toggle").click()
     expect(page.get_by_test_id(f"avoid.weight.{REGION_KEY}")).to_have_value("5")
 
 
@@ -65,8 +65,8 @@ def test_never_toggle_disables_weight_and_persists(page: Page, base_url: str) ->
     add_avoid(page, "TestReg", REGION_KEY)
     page.get_by_test_id(f"avoid.never.{REGION_KEY}").check()
     expect(page.get_by_test_id(f"avoid.weight.{REGION_KEY}")).to_be_disabled()
-    page.wait_for_timeout(800)
     page.reload()
+    page.get_by_test_id("avoid.toggle").click()
     expect(page.get_by_test_id(f"avoid.never.{REGION_KEY}")).to_be_checked()
     page.get_by_test_id(f"avoid.never.{REGION_KEY}").uncheck()
     expect(page.get_by_test_id(f"avoid.weight.{REGION_KEY}")).to_have_value("5")
@@ -79,6 +79,7 @@ def test_search_endpoint_returns_typed_rows(page: Page, base_url: str) -> None:
 
 def test_enter_adds_top_match_above_the_input(page: Page, base_url: str) -> None:
     page.goto(base_url)
+    page.get_by_test_id("avoid.toggle").click()
     box = page.get_by_test_id("avoid.search")
     box.fill("TestReg")
     box.press("Enter")  # before the debounce fires: must still add the top match
@@ -90,6 +91,7 @@ def test_enter_adds_top_match_above_the_input(page: Page, base_url: str) -> None
 
 def test_enter_with_no_match_adds_nothing(page: Page, base_url: str) -> None:
     page.goto(base_url)
+    page.get_by_test_id("avoid.toggle").click()
     box = page.get_by_test_id("avoid.search")
     box.fill("zzzzzz")
     box.press("Enter")
@@ -100,5 +102,6 @@ def test_enter_with_no_match_adds_nothing(page: Page, base_url: str) -> None:
 def test_failed_search_is_reported_not_silent(page: Page, base_url: str) -> None:
     page.route("**/api/avoid/search*", lambda r: r.fulfill(status=404, body="nope"))
     page.goto(base_url)
+    page.get_by_test_id("avoid.toggle").click()
     page.get_by_test_id("avoid.search").fill("TestReg")
     expect(page.get_by_test_id("avoid.search-failed")).to_be_visible()

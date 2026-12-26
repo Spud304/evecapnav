@@ -43,6 +43,31 @@ class TestLoadCapShipTypes:
         # All four seeded cap ships should be present.
         assert {"Archon", "Revelation", "Sin", "Rhea"} <= names, names
 
+    def test_fuel_name_uses_hull_dogma_and_allows_missing_data(self, app):
+        from sqlalchemy import text
+
+        from src.models.models import db
+        from src.stores.ship_store import load_cap_ship_types, load_ship_classes
+
+        with app.app_context():
+            db.session.execute(
+                text(
+                    "INSERT INTO TypeDogmaAttribute (typeID, attributeID, value) "
+                    "VALUES (23757, 866, 16274)"
+                )
+            )
+            db.session.execute(
+                text(
+                    "INSERT INTO EveTypeName (parentTypeId, parentTypeId2, parentTypeCategory, en) "
+                    "VALUES (16274, 0, '', 'Helium Isotopes')"
+                )
+            )
+            db.session.commit()
+            ships = load_cap_ship_types(load_ship_classes())
+        fuels = {ship["type_name"]: ship["fuel_name"] for ship in ships}
+        assert fuels["Archon"] == "Helium Isotopes"
+        assert fuels["Revelation"] is None
+
     def test_each_entry_has_required_fields(self, app):
         from src.stores.ship_store import load_ship_classes, load_cap_ship_types
 

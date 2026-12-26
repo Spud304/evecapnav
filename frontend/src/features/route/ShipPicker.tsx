@@ -9,7 +9,7 @@ interface Props {
   /** JDC skill level — feeds the effective-range badge calculation. */
   jdcLevel: number;
   /** Called with the picked ship — caller stores both type_name and class_label. */
-  onSelect: (ship: CapShip) => void;
+  onSelect: (ship: CapShip | null) => void;
 }
 
 export default function ShipPicker({ value, jdcLevel, onSelect }: Props) {
@@ -20,21 +20,23 @@ export default function ShipPicker({ value, jdcLevel, onSelect }: Props) {
   const [highlight, setHighlight] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setQuery(value); }, [value]);
-
   useEffect(() => {
+    let cancelled = false;
     getCapShips().then((ships) => {
+      if (cancelled) return;
       setShips(ships);
       // Mirror the old dropdown's default-to-first behavior so existing
       // tests + casual users don't see a "Please pick a ship" error.
       if (!value && ships.length > 0) {
+        setQuery(ships[0].type_name);
         setSelected(ships[0]);
         onSelect(ships[0]);
       } else if (value) {
         const match = ships.find((s) => s.type_name === value);
-        if (match) setSelected(match);
+        if (match) { setSelected(match); onSelect(match); }
       }
     });
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -113,7 +115,14 @@ export default function ShipPicker({ value, jdcLevel, onSelect }: Props) {
         <Input
           type="text"
           value={query}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlight(0); }}
+          onChange={(e) => {
+            setSelected(null);
+            onSelect(null);
+            setQuery(e.target.value);
+            setOpen(true);
+            setHighlight(0);
+          }}
+          onBlur={() => setOpen(false)}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKey}
           placeholder="Archon, Nyx, Naglfar…"
@@ -126,6 +135,7 @@ export default function ShipPicker({ value, jdcLevel, onSelect }: Props) {
           {filtered.map((s, i) => (
             <div
               key={s.type_id}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => commit(s)}
               onMouseEnter={() => setHighlight(i)}
               data-testid="ship-picker-option"

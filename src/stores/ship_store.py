@@ -139,9 +139,12 @@ def load_cap_ship_types(
         rows = conn.execute(
             text(
                 f"""
-                SELECT t.typeID, n.en, t.groupID
+                SELECT t.typeID, n.en, t.groupID, fuel.en
                 FROM EveType t
                 JOIN EveTypeName n ON n.parentTypeId = t.typeID
+                LEFT JOIN TypeDogmaAttribute d
+                  ON d.typeID = t.typeID AND d.attributeID = 866
+                LEFT JOIN EveTypeName fuel ON fuel.parentTypeId = d.value
                 WHERE t.groupID IN ({placeholders})
                   AND t.published = 1
                 ORDER BY n.en
@@ -154,13 +157,14 @@ def load_cap_ship_types(
         {
             "type_id": int(type_id),
             "type_name": type_name,
+            "fuel_name": fuel_name,
             "group_id": int(group_id),
             "class_label": group_to_label[int(group_id)],
             "base_range_ly": group_to_range[int(group_id)],
             "fuel_per_ly": group_to_fuel[int(group_id)],
             "fatigue_multiplier": group_to_fatigue[int(group_id)],
         }
-        for type_id, type_name, group_id in rows
+        for type_id, type_name, group_id, fuel_name in rows
         if int(group_id) in group_to_label
     ]
 

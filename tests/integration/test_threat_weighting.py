@@ -28,6 +28,7 @@ from tests.integration.helpers import (
 
 def _plan(page: Page, base_url: str) -> list[str]:
     page.goto(base_url)
+    page.get_by_test_id("route.mode").select_option("safe")
     select_system(page, "Origin", "ItgOrigin")
     select_system(page, "Destination", "ItgDest")
     plan_route(page)

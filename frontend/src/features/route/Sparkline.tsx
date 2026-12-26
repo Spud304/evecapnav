@@ -50,7 +50,7 @@ export default function Sparkline({ hourly, annotated = true, compact = false }:
         })}
       </div>
       {annotated && !compact && (
-        <div className="mono flex gap-2 whitespace-nowrap text-tiny text-muted">
+        <div className="mono flex max-w-52 flex-wrap justify-end gap-x-2 whitespace-nowrap text-tiny text-muted">
           <span className="text-bad">Peak {Math.round(max)} @ {String(peakIdx).padStart(2, '0')}h</span>
           <span className="text-ok">Quiet {Math.round(min)} @ {String(quietIdx).padStart(2, '0')}h</span>
           <span className="text-warn">Now {Math.round(hourly[nowHour])}/hr</span>

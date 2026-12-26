@@ -80,6 +80,7 @@ export interface ShipClass {
 }
 
 export interface CapShip {
+  fuel_name?: string | null;
   type_id: number;
   type_name: string;
   group_id: number;

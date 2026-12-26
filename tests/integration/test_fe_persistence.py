@@ -19,9 +19,9 @@ def test_form_state_persists_across_reload(page: Page, base_url: str) -> None:
     select_system(page, "Destination", "ItgDest")
     set_ship(page, "Rhea")
     set_jdc(page, 4)
+    page.get_by_test_id("route.mode").select_option("safe")
 
-    # The save is debounced 500ms — wait it out before reloading.
-    page.wait_for_timeout(700)
+    # Reload immediately to catch pending preference writes.
     page.reload()
 
     # SystemSearch defaultValue mirrors what was persisted.
@@ -34,21 +34,23 @@ def test_form_state_persists_across_reload(page: Page, base_url: str) -> None:
     expect(page.get_by_test_id("ship-picker-input")).to_have_value("Rhea")
     jdc_sel = page.get_by_text("JDC level", exact=True).locator("..").locator("select")
     expect(jdc_sel).to_have_value("4")
+    expect(page.get_by_test_id("route.mode")).to_have_value("safe")
 
 
 def test_clear_saved_button_wipes_persistence(page: Page, base_url: str) -> None:
-    """Clicking ↺ Clear saved should remove the localStorage entry; after
+    """Clicking Reset planner clears saved choices; after
     reload the form goes back to defaults (no origin/dest, Archon, JDC 5)."""
     page.goto(base_url)
     select_system(page, "Origin", "ItgOrigin")
     select_system(page, "Destination", "ItgDest")
     set_ship(page, "Rhea")
-    page.wait_for_timeout(700)
 
-    # The reset button reloads the page; expect that to happen automatically.
+    page.get_by_test_id("route.mode").select_option("pos")
     page.get_by_test_id("reset-all-button").click()
-    page.wait_for_load_state("networkidle")
+    expect(page.get_by_test_id("route.mode")).to_have_value("direct")
+    page.reload()
 
+    expect(page.get_by_test_id("route.mode")).to_have_value("direct")
     # Origin/dest cleared.
     origin = page.get_by_text("Origin", exact=True).locator("..").locator("input")
     dest = page.get_by_text("Destination", exact=True).locator("..").locator("input")

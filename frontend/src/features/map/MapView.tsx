@@ -11,7 +11,7 @@ import { Mono, Panel } from '../../components/ui';
 interface Props {
   route?: RouteStep[];
   /** Pan/zoom to this system when the value changes (e.g. on origin/dest pick). */
-  focusSystemId?: number | null;
+  focus?: { id: number } | null;
 }
 
 const CANVAS_W = 1040;
@@ -115,7 +115,7 @@ function fitTransform(
   };
 }
 
-export default function MapView({ route, focusSystemId }: Props) {
+export default function MapView({ route, focus }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [data, setData] = useState<MapData | null>(null);
   const [error, setError] = useState('');
@@ -213,7 +213,16 @@ export default function MapView({ route, focusSystemId }: Props) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let ratio = cssRatio(canvas);
     const fit = () => {
+      // Keep d3's CSS-pixel translation aligned with the logical canvas after a resize.
+      const nextRatio = cssRatio(canvas);
+      const behavior = zoomBehaviorRef.current;
+      if (ratio !== nextRatio && behavior) {
+        const { x, y, k } = transformRef.current;
+        select(canvas).call(behavior.transform as never, zoomIdentity.translate(x / nextRatio, y / nextRatio).scale(k));
+      }
+      ratio = nextRatio;
       const shown = canvas.getBoundingClientRect().width * (window.devicePixelRatio || 1);
       const next = Math.min(MAX_PIXEL_SCALE, Math.max(1, Math.ceil((shown / CANVAS_W) * 2) / 2));
       if (next === pixelScaleRef.current && canvas.width === CANVAS_W * next) return;
@@ -432,17 +441,17 @@ export default function MapView({ route, focusSystemId }: Props) {
       .duration(600)
       .call(zb.transform as never, t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route]);
+  }, [route, data]);
 
   // Pan/zoom to a single system when focusSystemId changes (search-and-go).
   useEffect(() => {
-    if (focusSystemId == null) return;
+    if (!focus) return;
     const proj = projectionRef.current;
     const systemById = systemByIdRef.current;
     const canvas = canvasRef.current;
     const zb = zoomBehaviorRef.current;
     if (!proj || !systemById || !canvas || !zb) return;
-    const sys = systemById.get(focusSystemId);
+    const sys = systemById.get(focus.id);
     if (!sys) return;
     const px = sys.x * proj.scale + proj.offsetX;
     const py = sys.y * proj.scale + proj.offsetY;
@@ -456,7 +465,7 @@ export default function MapView({ route, focusSystemId }: Props) {
       .transition()
       .duration(450)
       .call(zb.transform as never, t);
-  }, [focusSystemId]);
+  }, [focus, data]);
 
   function onMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;

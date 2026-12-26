@@ -2,6 +2,7 @@ import type { SystemSearchResult, ShipClass, CapShip, RouteResult, MapData, Avoi
 
 export async function searchSystems(query: string): Promise<SystemSearchResult[]> {
   const resp = await fetch(`/api/systems/search?q=${encodeURIComponent(query)}`);
+  if (!resp.ok) throw new Error('System search failed');
   return resp.json();
 }
 
@@ -82,14 +83,26 @@ export function planRouteSSE(
 
   es.addEventListener('result', (e) => {
     es.close();
-    callbacks.onResult(JSON.parse(e.data));
+    let result: RouteResult;
+    try {
+      result = JSON.parse(e.data);
+    } catch {
+      callbacks.onError('Invalid route response. Try again.');
+      return;
+    }
+    callbacks.onResult(result);
   });
 
   es.addEventListener('error', (e) => {
     es.close();
     if (e instanceof MessageEvent && e.data) {
-      const parsed = JSON.parse(e.data);
-      callbacks.onError(parsed.error || 'Unknown error');
+      let message;
+      try {
+        message = JSON.parse(e.data)?.error;
+      } catch {
+        message = 'Invalid route response. Try again.';
+      }
+      callbacks.onError(message || 'Unknown error');
     } else {
       callbacks.onError('Connection lost');
     }

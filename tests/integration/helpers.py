@@ -25,8 +25,8 @@ def select_system(page: Page, label: str, system_name: str) -> None:
 def plan_route(page: Page) -> None:
     """Click the Plan Route button and wait for the result table to render."""
     page.get_by_role("button", name="Plan Route").click()
-    # Result is rendered once the summary card with "Total Jumps" shows up.
-    page.get_by_text("Total Jumps", exact=True).wait_for(state="visible", timeout=10_000)
+    # Result is rendered once the summary card with "Hops" shows up.
+    page.get_by_text("Hops", exact=True).wait_for(state="visible", timeout=10_000)
 
 
 def route_system_names(page: Page) -> list[str]:
@@ -54,8 +54,10 @@ def route_system_names(page: Page) -> list[str]:
 
 
 def open_advanced_weights(page: Page) -> None:
-    """Expand the 'Advanced cost weights' section if collapsed."""
-    toggle = page.get_by_text("Advanced cost weights")
+    """Expand the 'Advanced' section if collapsed."""
+    if page.get_by_test_id("route.mode").input_value() == "direct":
+        select_routing_mode(page, "safe")
+    toggle = page.get_by_text("Advanced")
     if "▸" in toggle.inner_text():
         toggle.click()
         # The danger weight input is rendered once expanded; wait for it.
@@ -89,9 +91,11 @@ def plan_with_weights(
     plan_route(page)
 
 
-def plan_origin_to_dest(page: Page, base_url: str) -> None:
+def plan_origin_to_dest(page: Page, base_url: str, *, mode: str | None = None) -> None:
     """Navigate, select the canonical ItgOrigin/ItgDest pair, plan, wait."""
     page.goto(base_url)
+    if mode:
+        select_routing_mode(page, mode)
     select_system(page, "Origin", "ItgOrigin")
     select_system(page, "Destination", "ItgDest")
     plan_route(page)
@@ -120,7 +124,7 @@ def plan_through_danger(
 
 def select_routing_mode(page: Page, mode: str) -> None:
     """Switch the routing-mode dropdown (`safe` / `direct` / `pos`)."""
-    sel = page.get_by_text("Routing mode", exact=True).locator("..").locator("select")
+    sel = page.get_by_text("Mode", exact=True).locator("..").locator("select")
     sel.select_option(value=mode)
 
 
@@ -164,18 +168,20 @@ def set_initial_fatigue(page: Page, value: int | str) -> None:
 
 def add_avoid(page: Page, query: str, entry_key: str) -> None:
     """Add an avoid entry via the typeahead. `entry_key` is `<kind>:<id>`."""
+    if not page.get_by_test_id("avoid.search").is_visible():
+        page.get_by_test_id("avoid.toggle").click()
     page.get_by_test_id("avoid.search").fill(query)
     page.get_by_test_id(f"avoid.option.{entry_key}").click()
 
 
 def set_gate_mode(page: Page, mode: str) -> None:
     """Pick a gate-mode dropdown value (`off` / `interregional` / `all`)."""
-    sel = page.get_by_text("Stargate jumps", exact=True).locator("..").locator("select")
+    sel = page.get_by_text("Gates", exact=True).locator("..").locator("select")
     sel.select_option(value=mode)
 
 
 def click_reset_weights(page: Page) -> None:
-    page.get_by_role("button", name="Reset defaults").click()
+    page.get_by_role("button", name="Reset weights").click()
 
 
 # ---------------------------------------------------------------------------
@@ -215,15 +221,15 @@ def collapse_alternatives(page: Page, hop_index: int) -> None:
 def read_summary_card(page: Page) -> dict[str, str]:
     """Return the summary cells as `{label: primary_value}`.
 
-    The layout has five labelled cells: Total Jumps, Total LY, Fuel,
-    Total Wait, and a merged Quietest cell (two lines — jumps and kills).
+    The layout has six labelled cells: Hops, Distance (LY), Fuel,
+    Wait, and a merged Quietest cell (two lines — jumps and kills).
     The merged cell's two lines are exposed as keys
     ``Quietest · Jumps`` / ``Quietest · Kills`` to keep test assertions
     stable across the merge.
     """
     out: dict[str, str] = {}
-    for label in ("Total Jumps", "Total LY", "Fuel", "Total Wait", "Risk"):
-        cell = page.get_by_text(label, exact=True).locator("..")
+    for label in ("Hops", "Distance (LY)", "Fuel", "Wait", "Risk"):
+        cell = page.get_by_test_id("route.summary").get_by_text(label, exact=True).locator("..")
         out[label] = cell.locator(".stat-value").first.inner_text().strip()
     # Merged Quietest cell: each line is identified by a data-testid. The
     # cell has two children — a leading text node (the HH–HH window or "—")

@@ -47,6 +47,7 @@ def test_progress_banner_visible_during_plan(page: Page, base_url: str) -> None:
             page.get_by_text("Searching", exact=False)
         )
     ).to_be_visible(timeout=2000)
+    expect(page.get_by_test_id("route.summary")).to_be_visible()
 
 
 def test_plan_button_disabled_during_plan(page: Page, base_url: str) -> None:
@@ -79,8 +80,8 @@ def test_result_clears_on_subsequent_no_route(
     expect(page.get_by_text("No route found at this ship", exact=False)).to_be_visible(
         timeout=15_000
     )
-    # The summary card ("Total Jumps") should no longer be on the page.
-    expect(page.get_by_text("Total Jumps", exact=True)).to_have_count(0)
+    # The summary card ("Hops") should no longer be on the page.
+    expect(page.get_by_text("Hops", exact=True)).to_have_count(0)
 
 
 def test_progress_banner_clears_after_completion(

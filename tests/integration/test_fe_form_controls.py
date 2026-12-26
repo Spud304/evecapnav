@@ -26,12 +26,13 @@ def test_advanced_weights_hidden_in_direct_mode(
 ) -> None:
     reseed("empty")
     page.goto(base_url)
-    expect(page.get_by_text("Advanced cost weights")).to_be_visible()
-    select_routing_mode(page, "direct")
+    expect(page.get_by_test_id("route.mode")).to_have_value("direct")
     # Toggle button is conditionally rendered alongside the Plan Route button.
-    expect(page.get_by_text("Advanced cost weights")).to_have_count(0)
+    expect(page.get_by_text("Advanced")).to_have_count(0)
+    select_routing_mode(page, "safe")
+    expect(page.get_by_text("Advanced")).to_be_visible()
     select_routing_mode(page, "pos")
-    expect(page.get_by_text("Advanced cost weights")).to_be_visible()
+    expect(page.get_by_text("Advanced")).to_be_visible()
 
 
 def test_jf_skill_field_conditional_on_ship_class(page: Page, base_url: str) -> None:
@@ -109,13 +110,13 @@ def test_jfc_sent_in_request_url(page: Page, base_url: str, reseed) -> None:
 
 def test_gate_mode_reveals_gate_cost_input(page: Page, base_url: str) -> None:
     page.goto(base_url)
-    expect(page.get_by_text("Gate cost (= N jumps)")).to_have_count(0)
+    expect(page.get_by_text("Gate cost (jumps)")).to_have_count(0)
     set_gate_mode(page, "interregional")
-    expect(page.get_by_text("Gate cost (= N jumps)")).to_be_visible()
+    expect(page.get_by_text("Gate cost (jumps)")).to_be_visible()
     set_gate_mode(page, "all")
-    expect(page.get_by_text("Gate cost (= N jumps)")).to_be_visible()
+    expect(page.get_by_text("Gate cost (jumps)")).to_be_visible()
     set_gate_mode(page, "off")
-    expect(page.get_by_text("Gate cost (= N jumps)")).to_have_count(0)
+    expect(page.get_by_text("Gate cost (jumps)")).to_have_count(0)
 
 
 def test_gate_cost_can_be_cleared_and_retyped(page: Page, base_url: str) -> None:
@@ -207,7 +208,7 @@ def test_initial_fatigue_invalid_input_blocks_plan(
     # planRouteSSE call never fires. The integration assertion is that the
     # validation hint stays visible (no plan-success summary card appears).
     page.get_by_role("button", name="Plan Route").click()
-    expect(page.get_by_text("Total Jumps", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Hops", exact=True)).to_have_count(0)
 
 
 def test_route_preference_slider_renders_tick_marks(page: Page, base_url: str) -> None:
@@ -230,7 +231,8 @@ def test_direct_mode_takes_shortest_path_ignoring_kills(
     page.goto(base_url)
     select_system(page, "Origin", "ItgOrigin")
     select_system(page, "Destination", "ItgDest")
-    select_routing_mode(page, "direct")
-    plan_route(page)
+    with page.expect_request("**/api/route?**") as req:
+        plan_route(page)
+    assert "mode=direct" in req.value.url
     names = route_system_names(page)
     assert "ItgDanger" in names, names

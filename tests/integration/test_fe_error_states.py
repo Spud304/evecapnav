@@ -100,11 +100,16 @@ def test_swap_network_failure_renders_swap_failed(
     expect(page.get_by_text("Swap failed:", exact=False)).to_be_visible(timeout=10_000)
 
 
-# NOTE: malformed-JSON in the SSE `event: error` payload is NOT handled by the
-# current FE (api.ts:71 calls JSON.parse without a try/catch). The unhandled
-# throw means no error banner renders. Documenting here as a known FE gap
-# rather than testing it; the fix is to wrap that JSON.parse and use the
-# existing "Unknown error" fallback string.
+def test_malformed_error_allows_replanning(page: Page, base_url: str) -> None:
+    from tests.integration.helpers import mock_route_error
+
+    mock_route_error(page, error_message=None, malformed_json=True)
+    page.goto(base_url)
+    select_system(page, "Origin", "ItgOrigin")
+    select_system(page, "Destination", "ItgDest")
+    page.get_by_test_id("route.plan").click()
+    expect(page.get_by_test_id("route.error")).to_contain_text("Invalid route response")
+    expect(page.get_by_test_id("route.plan")).to_be_enabled()
 
 
 def test_eventsource_connection_lost_renders_banner(page: Page, base_url: str) -> None:
